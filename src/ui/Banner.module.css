@@ -1,0 +1,37 @@
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+
+.error {
+  background: var(--bg-2);
+  color: var(--fg);
+}
+
+.message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 24ch;
+  margin: 0;
+}
+
+.message::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--amber);
+}
+
+@media (max-width: 719px) {
+  .notice { padding-inline: 16px; }
+}

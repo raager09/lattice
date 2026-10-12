@@ -1,0 +1,23 @@
+.page {
+  padding: 56px 22px 60px;
+  font-size: 13px;
+}
+
+.heading {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  margin: 0 0 8px;
+  text-wrap: balance;
+}
+
+.text {
+  color: var(--fg-2);
+  margin: 0;
+  line-height: 1.55;
+  max-width: 42ch;
+}
+
+@media (max-width: 719px) {
+  .page { padding: 32px 16px 40px; }
+}

@@ -1,0 +1,27 @@
+.top {
+  display: flex;
+  align-items: center;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: 'Silkscreen', monospace;
+  font-size: 14px;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+
+.grass {
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(var(--grass) 0 34%, var(--dirt) 34%);
+  box-shadow: inset -2px -2px 0 #0004;
+}
+
+@media (max-width: 719px) {
+  .top { padding-inline: 16px; }
+}
