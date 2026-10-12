@@ -93,6 +93,16 @@ describe('fetchWithRetry timeouts', () => {
     const err = await pending.catch((e) => e);
     expect((err as DOMException).name).toBe('AbortError');
   });
+
+  it("timeoutMs: null leaves the attempt to the caller's signal alone", async () => {
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const caller = new AbortController();
+    const pending = fetchWithRetry('http://x/', { signal: caller.signal }, { fetch: stalled(seen), timeoutMs: null });
+    expect(seen[0]).toBe(caller.signal);
+    caller.abort();
+    const err = await pending.catch((e) => e);
+    expect((err as DOMException).name).toBe('AbortError');
+  });
 });
 
 describe('fetchJson', () => {
