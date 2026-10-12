@@ -1,41 +1,12 @@
-import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { mockModrinth, type MockOptions, type ModrinthMock } from './support/mocks.ts';
-import { FOLDER, installFolder, readFolder } from './support/opfs.ts';
+import { mockModrinth } from './support/mocks.ts';
+import { FOLDER, readFolder } from './support/opfs.ts';
+import { backupFolders, backups, bar, done, open, row, sha1, topLevel, updateBar } from './support/helpers.ts';
 
 const SODIUM = 'sodium-fabric-0.6.0+mc1.21.1.jar';
 const CONTINUITY = 'continuity-3.0.0+1.21.jar';
 const NEW_JARS = ['sodium-fabric-0.6.5.jar', 'iris-fabric-1.8.8+mc1.21.1.jar', 'lithium-fabric-0.14.3.jar'];
 const OLD_JARS = [SODIUM, 'iris-fabric-1.8.1+mc1.21.1.jar', 'lithium-fabric-0.13.0.jar'];
-const BACKUP = /^\.modsync-backup\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\//;
-
-async function open(page: Page, opts: MockOptions = { scenario: 'basic' }): Promise<ModrinthMock> {
-  const mock = await mockModrinth(page, opts);
-  await installFolder(page, mock.jars);
-  await page.getByRole('button', { name: 'Choose Mods Folder' }).click();
-  await expect(page.locator('[data-row]')).toHaveCount(7, { timeout: 10_000 });
-  return mock;
-}
-
-const row = (page: Page, name: string) => page.locator('[data-row]').filter({ hasText: name });
-const bar = (page: Page, jar: string) => page.locator(`[data-bar="${jar}"]`);
-const updateBar = (page: Page) => page.getByTestId('update-bar');
-const done = (page: Page) => page.getByTestId('done');
-const sha1 = (bytes: Uint8Array) => createHash('sha1').update(bytes).digest('hex');
-
-/** Top-level files only (path → SHA-1). */
-function topLevel(files: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(files).filter(([path]) => !path.includes('/')));
-}
-
-/** Backup files (`.modsync-backup/<ts>/name` → SHA-1). */
-function backups(files: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(files).filter(([path]) => BACKUP.test(path)));
-}
-
-function backupFolders(files: Record<string, string>): Set<string> {
-  return new Set(Object.keys(backups(files)).map((path) => path.match(BACKUP)![0]));
-}
 
 async function readManifest(page: Page, path: string): Promise<{ changes: { action: string; old: string }[] }> {
   const text = await page.evaluate(async ({ folder, path }) => {
