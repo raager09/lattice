@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isModJarName, isSafeJarName, ReadOnlyFolderError } from './index.ts';
+import { canDropFolders, folderFromDrop, isModJarName, isSafeJarName, ReadOnlyFolderError } from './index.ts';
 import { createFallbackFolder } from './fallback.ts';
 import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
 
@@ -63,6 +63,58 @@ describe('createFallbackFolder', () => {
     await expect(folder.remove(['a.jar'])).rejects.toBeInstanceOf(ReadOnlyFolderError);
     await expect(folder.list([])).rejects.toBeInstanceOf(ReadOnlyFolderError);
     await expect(folder.ensurePermission()).resolves.toBe(true);
+  });
+});
+
+// Minimal stand-ins for the entries `DataTransferItem.webkitGetAsEntry()` returns (Firefox, Safari).
+function fileEntry(name: string) {
+  return { name, isFile: true, isDirectory: false, file: (ok: (f: File) => void) => ok(new File([name], name)) };
+}
+function dirEntry(name: string, batches: object[][]) {
+  return {
+    name, isFile: false, isDirectory: true,
+    createReader: () => {
+      const queue = [...batches];
+      return { readEntries: (ok: (e: object[]) => void) => setTimeout(() => ok(queue.shift() ?? [])) };
+    },
+  };
+}
+/** A DataTransfer whose single item exposes only `webkitGetAsEntry` (no getAsFileSystemHandle). */
+function entryDrop(entry: object, files: File[] = []): DataTransfer {
+  let live = true; // like a real DataTransfer, items are unusable once the event handler returns
+  queueMicrotask(() => { live = false; });
+  const item = { webkitGetAsEntry: () => (live ? entry : null) };
+  return { items: [item], files } as unknown as DataTransfer;
+}
+
+describe('folderFromDrop without getAsFileSystemHandle', () => {
+  it("reads a dropped directory's top-level jars, across reader batches", async () => {
+    const dir = dirEntry('mods', [
+      [fileEntry('a.jar'), fileEntry('notes.txt'), dirEntry('config', [[fileEntry('nested.jar')]])],
+      [fileEntry('B.JAR')],
+    ]);
+    const folder = await folderFromDrop(entryDrop(dir, [new File([], 'mods')]));
+    expect(folder?.name).toBe('mods');
+    expect(folder?.writable).toBe(false);
+    expect((await folder!.listJars()).map((f) => f.name)).toEqual(['a.jar', 'B.JAR']);
+  });
+
+  it('gives null for a dropped directory without jars', async () => {
+    expect(await folderFromDrop(entryDrop(dirEntry('empty', [[fileEntry('readme.md')]])))).toBeNull();
+  });
+
+  it('still takes dropped jar files', async () => {
+    const folder = await folderFromDrop(entryDrop(fileEntry('a.jar'), [new File(['x'], 'a.jar'), new File(['x'], 'b.txt')]));
+    expect((await folder!.listJars()).map((f) => f.name)).toEqual(['a.jar']);
+  });
+});
+
+describe('canDropFolders', () => {
+  it('is true when a dropped item can be read as a handle or an entry', () => {
+    expect(canDropFolders({ prototype: { getAsFileSystemHandle() {} } })).toBe(true);
+    expect(canDropFolders({ prototype: { webkitGetAsEntry() {} } })).toBe(true);
+    expect(canDropFolders({ prototype: {} })).toBe(false);
+    expect(canDropFolders(undefined)).toBe(false);
   });
 });
 
