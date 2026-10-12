@@ -119,7 +119,6 @@ function createActions(
   ): Promise<void> {
     if (files.length === 0) return;
     try {
-      await cfReady();
       const scanned = await scanFiles(
         files,
         {
@@ -130,6 +129,8 @@ function createActions(
       );
       if (!isCurrent(runId)) return;
       jars = scanned;
+      await cfReady(); // overlapped with hashing; bounded by the status timeout
+      if (!isCurrent(runId)) return;
       const [identification, versions] = await Promise.all([identifyAll(scanned, services), loadVersions()]);
       if (!isCurrent(runId)) return;
       ids = identification;

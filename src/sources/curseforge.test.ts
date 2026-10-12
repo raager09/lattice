@@ -204,9 +204,53 @@ describe('fetchCfStatus', () => {
     expect(await status(() => Response.json({ enabled: true }))).toBe(true);
     expect(await status(() => Response.json({ enabled: false }))).toBe(false);
   });
+  it('is false when the request never resolves, within the timeout', async () => {
+    const start = Date.now();
+    expect(await fetchCfStatus(() => new Promise<Response>(() => {}), 50)).toBe(false);
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
   it('is false for a 404, a network error or a malformed body', async () => {
     expect(await status(() => new Response('{}', { status: 404 }))).toBe(false);
     expect(await fetchCfStatus(async () => { throw new TypeError('network'); })).toBe(false);
     expect(await status(() => new Response('nope'))).toBe(false);
+  });
+});
+
+describe('chunking', () => {
+  const synthMod = (id: number) => ({
+    id, name: `m${id}`, slug: `m${id}`, links: { websiteUrl: `https://x/${id}` }, logo: null,
+    allowModDistribution: true, latestFilesIndexes: [{ gameVersion: '1.21.4', fileId: id + 100_000, releaseType: 1, modLoader: 4 }],
+  });
+  const synthFile = (id: number, modId: number) => ({ ...fileById(6001), id, modId, fileFingerprint: id });
+  const N = 1001;
+
+  it('splits fingerprints, modIds and fileIds into requests of at most 1000 and merges the results', async () => {
+    const calls = { fingerprints: [] as number[][], mods: [] as number[][], files: [] as number[][] };
+    server.use(
+      http.post(`${BASE}/fingerprints`, async ({ request }) => {
+        const { fingerprints } = (await request.json()) as { fingerprints: number[] };
+        calls.fingerprints.push(fingerprints);
+        return HttpResponse.json({ data: { exactMatches: fingerprints.map((fp) => ({ id: fp, file: synthFile(fp, fp) })) } });
+      }),
+      http.post(`${BASE}/mods`, async ({ request }) => {
+        const { modIds } = (await request.json()) as { modIds: number[] };
+        calls.mods.push(modIds);
+        return HttpResponse.json({ data: modIds.map(synthMod) });
+      }),
+      http.post(`${BASE}/files`, async ({ request }) => {
+        const { fileIds } = (await request.json()) as { fileIds: number[] };
+        calls.files.push(fileIds);
+        return HttpResponse.json({ data: fileIds.map((id) => synthFile(id, id - 100_000)) });
+      }),
+    );
+    const src = source();
+    const ids = await src.identify(Array.from({ length: N }, (_, i) => jar(`j${i}`, i + 1)));
+    expect(ids.size).toBe(N);
+    expect(calls.fingerprints.map((c) => c.length).sort()).toEqual([1, 1000]);
+    expect(calls.mods.map((c) => c.length).sort()).toEqual([1, 1000]);
+
+    const out = await src.latest(ids, target('fabric'));
+    expect(calls.files.map((c) => c.length).sort()).toEqual([1, 1000]);
+    expect([...out.values()].every((b) => b !== null)).toBe(true);
   });
 });
