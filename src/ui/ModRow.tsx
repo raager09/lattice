@@ -113,7 +113,7 @@ export function ModRow({ mod, selected, locked, disabling, kept, progress, delay
           </button>
         )}
         {mod.duplicate && mod.duplicateKey !== null && (
-          <button type="button" className={styles.keep} aria-label={`Keep ${mod.jar.fileName}`} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
+          <button type="button" className={styles.keep} aria-label={`Keep This One: ${mod.jar.fileName}`} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
             Keep This One
           </button>
         )}
