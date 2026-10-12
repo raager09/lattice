@@ -36,7 +36,7 @@ describe('openBackup', () => {
     expect(dec(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`])).toBe('orig');
     const m = JSON.parse(dec(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/manifest.json`]));
     expect(m).toEqual({
-      app: 'modsync',
+      app: 'lattice',
       created: '2026-10-11T21:04:33.120Z',
       from,
       to,
@@ -80,7 +80,7 @@ describe('openBackup', () => {
 
 describe('findLatestBackup', () => {
   const manifest = (created: string) =>
-    JSON.stringify({ app: 'modsync', created, from, to, changes: [] });
+    JSON.stringify({ app: 'lattice', created, from, to, changes: [] });
 
   it('picks the greatest valid folder and ignores bad ones', async () => {
     const folder = createMemoryFolder({
@@ -102,7 +102,7 @@ describe('findLatestBackup', () => {
 
 describe('restoreLatest', () => {
   const dir = `${BACKUP_DIR}/2026-10-11T21-04-33`;
-  const mf = (changes: unknown[]) => JSON.stringify({ app: 'modsync', created: 'c', from, to, changes });
+  const mf = (changes: unknown[]) => JSON.stringify({ app: 'lattice', created: 'c', from, to, changes });
 
   it('returns null with no backups', async () => {
     expect(await restoreLatest(createMemoryFolder({}))).toBeNull();

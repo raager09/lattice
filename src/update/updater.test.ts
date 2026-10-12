@@ -320,8 +320,8 @@ describe('runUpdate', () => {
   });
 
   it.each([
-    ['the backup folder', '.modsync-backup'],
-    ['a case variant of the backup folder', '.MODSYNC-BACKUP'],
+    ['the backup folder', '.lattice-backup'],
+    ['a case variant of the backup folder', '.LATTICE-BACKUP'],
     ['a nested path', 'sub/x.jar'],
     ['a parent path', '../x.jar'],
     ['a backslash path', 'sub\\x.jar'],

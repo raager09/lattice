@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { Status } from '../sources/types.ts';
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import type { BlockState } from '../state/store.ts';
 import { formatCount } from './format.ts';
 import styles from './ScanGrid.module.css';
@@ -45,7 +45,7 @@ function Block({ id, index, block, status }: { id: string; index: number; block:
 }
 
 export function ScanGrid() {
-  const { state } = useModsync();
+  const { state } = useLattice();
   const statuses = new Map(state.mods?.map((m) => [m.jar.id, m.status]));
   const hashed = state.order.filter((id) => state.blocks[id] === 'hashed').length;
 

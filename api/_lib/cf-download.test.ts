@@ -3,7 +3,7 @@ import { ALLOWED_CDN_HOSTS, MAX_DOWNLOAD, relayDownload, sanitizeFileName } from
 import { CF_API, createCfHandler, UPSTREAM_UA, type ProxyEnv } from './cf-proxy';
 
 const KEY = 'test-key-$2a$10$SuperSecretValue';
-const PROD = 'https://mc-mod-updater.vercel.app';
+const PROD = 'https://lattice.wtf';
 const EDGE = 'https://edge.forgecdn.net/files/1234/567/mod-1.0.jar';
 const MEDIAFILEZ = 'https://mediafilez.forgecdn.net/files/1234/567/mod-1.0.jar';
 const JAR = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]);

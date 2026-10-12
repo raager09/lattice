@@ -34,7 +34,7 @@ async function scanUpdateRestore(page: Page): Promise<number> {
   await expect(page.getByRole('status').getByText('Restored 3 files from the last update.')).toBeVisible();
   await expect.poll(async () => topLevel(await readFolder(page))).toEqual(original);
   const restored = await readFolder(page);
-  expect(Object.keys(restored).filter((p) => p.startsWith('.modsync-backup'))).toEqual([]);
+  expect(Object.keys(restored).filter((p) => p.startsWith('.lattice-backup'))).toEqual([]);
   expect(restored).toEqual(start);
   return elapsed;
 }
@@ -58,7 +58,7 @@ test('journey: without the File System Access API, a picked folder updates to a 
   });
   const { jars } = await mockModrinth(page, { scenario: 'basic' });
 
-  const dir = mkdtempSync(join(tmpdir(), 'modsync-'));
+  const dir = mkdtempSync(join(tmpdir(), 'lattice-'));
   try {
     const mods = join(dir, 'mods');
     mkdirSync(join(mods, 'sub'), { recursive: true });

@@ -28,7 +28,7 @@ test('Update N Mods shows progress, then Done with the jars swapped and backed u
     await route.fallback();
   });
 
-  await expect(updateBar(page)).toContainText('Backups go to mods/.modsync-backup/');
+  await expect(updateBar(page)).toContainText('Backups go to mods/.lattice-backup/');
   const button = updateBar(page).getByRole('button', { name: 'Update 3 Mods' });
   await expect(button).toBeEnabled();
   await button.click();
@@ -161,7 +161,7 @@ test('a denied folder permission asks for access instead of failing', async ({ p
   await open(page);
   await page.getByRole('button', { name: 'Update 3 Mods' }).click();
 
-  await expect(page.getByText('modsync needs permission to change files in this folder.')).toBeVisible();
+  await expect(page.getByText('lattice needs permission to change files in this folder.')).toBeVisible();
   const grant = page.getByRole('button', { name: 'Grant Access' });
   await expect(grant).toBeVisible();
   await expect(page.locator('[data-phase]')).toHaveAttribute('data-phase', 'review');
@@ -264,7 +264,7 @@ test.describe('without the File System Access API', () => {
     );
     await expect(page.locator('[data-row]')).toHaveCount(7, { timeout: 10_000 });
     await expect(updateBar(page)).toContainText('Updated mods download as a .zip');
-    await expect(updateBar(page)).not.toContainText('.modsync-backup');
+    await expect(updateBar(page)).not.toContainText('.lattice-backup');
 
     await page.getByRole('button', { name: 'Update 3 Mods' }).click();
     await expect(done(page)).toContainText('3 updated · 0 disabled');

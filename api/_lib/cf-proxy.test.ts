@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CF_API, createCfHandler, isAllowedOrigin, UPSTREAM_UA, type ProxyEnv } from './cf-proxy';
 
 const KEY = 'test-key-$2a$10$SuperSecretValue';
-const PROD = 'https://mc-mod-updater.vercel.app';
-const PREVIEW = 'https://mc-mod-updater-git-feat-x-raager.vercel.app';
+const PROD = 'https://lattice.wtf';
+const PREVIEW = 'https://lattice-git-feat-x-raager.vercel.app';
 
 interface Call { url: string; init: RequestInit }
 type Responder = (url: string, init: RequestInit) => Response | Promise<Response>;
@@ -67,7 +67,7 @@ afterEach(async () => {
 describe('constants', () => {
   it('targets the CurseForge API with a fixed user agent', () => {
     expect(CF_API).toBe('https://api.curseforge.com');
-    expect(UPSTREAM_UA).toBe('modsync/1.0 (+https://mc-mod-updater.vercel.app)');
+    expect(UPSTREAM_UA).toBe('lattice/1.0 (+https://lattice.wtf)');
   });
 });
 
@@ -374,13 +374,13 @@ describe('origin check', () => {
   it.each([
     'https://evil.com',
     'null',
-    'http://mc-mod-updater.vercel.app',
-    'https://mc-mod-updater.vercel.app.evil.com',
-    'https://mc-mod-updater.vercel.app:8443',
-    'https://evil-mc-mod-updater.vercel.app',
-    'https://mc-mod-updater-.vercel.app',
-    'https://mc-mod-updater-GIT.vercel.app',
-    'https://mc-mod-updater-x.vercel.app/',
+    'http://lattice.wtf',
+    'https://lattice.wtf.evil.com',
+    'https://lattice.wtf:8443',
+    'https://evil-lattice.wtf',
+    'https://lattice-.vercel.app',
+    'https://lattice-GIT.vercel.app',
+    'https://lattice-x.vercel.app/',
     'https://localhost:5173',
     'http://localhost.evil.com:5173',
   ])('rejects %s outside production too', (origin) => {

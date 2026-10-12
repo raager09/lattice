@@ -1,6 +1,6 @@
 import { VList } from 'virtua';
 import type { JarId, ResolvedMod } from '../sources/types.ts';
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import { selectUpdatePlan, type State } from '../state/store.ts';
 import styles from './ModTable.module.css';
 import { ModRow, type RowProgress } from './ModRow.tsx';
@@ -18,7 +18,7 @@ export function planProgress(state: State): Record<JarId, RowProgress> {
 }
 
 export function ModTable({ mods, stagger }: { mods: ResolvedMod[]; stagger: boolean }) {
-  const { state, actions } = useModsync();
+  const { state, actions } = useLattice();
   const disabling = new Set(selectUpdatePlan(state).disable.map((j) => j.id));
   const progress = planProgress(state);
   // Retry continues the run's backup session, which only a writable folder has.

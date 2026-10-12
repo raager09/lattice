@@ -17,7 +17,7 @@ function mulberry32(seed: number) {
 
 describe('cfFingerprint', () => {
   it('matches reference MurmurHash2 on ASCII without whitespace', () => {
-    for (const s of ['', 'a', 'ab', 'abc', 'abcd', 'abcdefghi', 'modsync-fingerprint']) {
+    for (const s of ['', 'a', 'ab', 'abc', 'abcd', 'abcdefghi', 'lattice-fingerprint']) {
       expect(cfFingerprint(utf8(s))).toBe(murmurhash.v2(s, 1))
     }
   })

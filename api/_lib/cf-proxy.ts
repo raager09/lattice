@@ -53,7 +53,7 @@ export function errorResponse(status: number, error: ErrorCode): Response {
 // ---------------------------------------------------------------------------
 // Origin check
 
-const PREVIEW_ORIGIN = /^https:\/\/mc-mod-updater(-[a-z0-9-]+)?\.vercel\.app$/;
+const PREVIEW_ORIGIN = /^https:\/\/lattice(-[a-z0-9-]+)?\.vercel\.app$/;
 const LOCAL_ORIGIN = /^http:\/\/localhost:\d{1,5}$/;
 
 /**

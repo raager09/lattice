@@ -28,7 +28,7 @@ describe('isSafeJarName', () => {
     expect(isSafeJarName('sodium-fabric-0.6.5+mc1.21.4.jar')).toBe(true);
     expect(isSafeJarName('B.JAR')).toBe(true);
   });
-  it.each(['.modsync-backup', '.x.jar', '.', '..', '../x.jar', 'sub/x.jar', 'sub\\x.jar', 'x\u0000.jar', 'x\n.jar', 'x\u007f.jar', 'x.jar.disabled', ''])(
+  it.each(['.lattice-backup', '.x.jar', '.', '..', '../x.jar', 'sub/x.jar', 'sub\\x.jar', 'x\u0000.jar', 'x\n.jar', 'x\u007f.jar', 'x.jar.disabled', ''])(
     'rejects %j',
     (name) => {
       expect(isSafeJarName(name)).toBe(false);
@@ -42,7 +42,7 @@ describe('createFallbackFolder', () => {
       [
         fileAt('a.jar', 'mods/a.jar'),
         fileAt('b.jar', 'mods/sub/b.jar'),
-        fileAt('c.jar', 'mods/.modsync-backup/x/c.jar'),
+        fileAt('c.jar', 'mods/.lattice-backup/x/c.jar'),
         fileAt('d.jar.disabled', 'mods/d.jar.disabled'),
       ],
       'mods',

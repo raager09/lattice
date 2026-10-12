@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { mockModrinth, type MockOptions, type ModrinthMock } from './mocks.ts';
 import { installFolder } from './opfs.ts';
 
-export const BACKUP = /^\.modsync-backup\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\//;
+export const BACKUP = /^\.lattice-backup\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\//;
 
 /** Mocks Modrinth, installs the scenario's folder, picks it and waits for the 7 scanned rows. */
 export async function open(page: Page, opts: MockOptions = { scenario: 'basic' }): Promise<ModrinthMock> {
@@ -25,7 +25,7 @@ export function topLevel(files: Record<string, string>): Record<string, string> 
   return Object.fromEntries(Object.entries(files).filter(([path]) => !path.includes('/')));
 }
 
-/** Backup files (`.modsync-backup/<ts>/name` → SHA-1). */
+/** Backup files (`.lattice-backup/<ts>/name` → SHA-1). */
 export function backups(files: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(files).filter(([path]) => BACKUP.test(path)));
 }

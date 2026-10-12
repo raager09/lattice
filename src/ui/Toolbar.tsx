@@ -1,4 +1,4 @@
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import type { Loader } from '../sources/types.ts';
 import { LOADERS, loaderLabel, versionOptions } from './format.ts';
 import styles from './Toolbar.module.css';
@@ -6,7 +6,7 @@ import styles from './Toolbar.module.css';
 const MIXED_HINT = 'Fewer than 80% of mods agree on the loader or Minecraft version. Check both menus.';
 
 export function Toolbar() {
-  const { state, actions } = useModsync();
+  const { state, actions } = useLattice();
   const { env, target, folder, versions, showSnapshots } = state;
   const locked = state.phase === 'updating';
 

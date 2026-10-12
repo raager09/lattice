@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const API = 'https://api.modrinth.com/v2';
 const OUT = join(import.meta.dirname, '..', 'tests', 'fixtures', 'api', 'modrinth');
-const HEADERS = { 'User-Agent': 'modsync-fixture-recorder/1.0', 'Content-Type': 'application/json' };
+const HEADERS = { 'User-Agent': 'lattice-fixture-recorder/1.0', 'Content-Type': 'application/json' };
 const SLUGS = ['sodium', 'lithium', 'fabric-api', 'iris', 'modmenu'];
 
 interface VersionFile { hashes: { sha1: string }; primary: boolean }
