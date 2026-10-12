@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isModJarName, ReadOnlyFolderError } from './index.ts';
+import { isModJarName, isSafeJarName, ReadOnlyFolderError } from './index.ts';
 import { createFallbackFolder } from './fallback.ts';
 import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
 
@@ -21,6 +21,19 @@ describe('isModJarName', () => {
     expect(isModJarName('a.zip')).toBe(false);
     expect(isModJarName('.jar')).toBe(false);
   });
+});
+
+describe('isSafeJarName', () => {
+  it('accepts plain top-level jar names', () => {
+    expect(isSafeJarName('sodium-fabric-0.6.5+mc1.21.4.jar')).toBe(true);
+    expect(isSafeJarName('B.JAR')).toBe(true);
+  });
+  it.each(['.modsync-backup', '.x.jar', '.', '..', '../x.jar', 'sub/x.jar', 'sub\\x.jar', 'x\u0000.jar', 'x\n.jar', 'x\u007f.jar', 'x.jar.disabled', ''])(
+    'rejects %j',
+    (name) => {
+      expect(isSafeJarName(name)).toBe(false);
+    },
+  );
 });
 
 describe('createFallbackFolder', () => {

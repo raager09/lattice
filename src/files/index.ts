@@ -30,6 +30,15 @@ export function isModJarName(name: string): boolean {
   return name.length > '.jar'.length && name.toLowerCase().endsWith('.jar');
 }
 
+/**
+ * A plain top-level mod jar name that is safe to write, remove or restore: no path
+ * separators, NUL or control characters, and no leading dot (so never `.`, `..` or
+ * `.modsync-backup`).
+ */
+export function isSafeJarName(name: string): boolean {
+  return isModJarName(name) && !name.startsWith('.') && !/[/\\\x00-\x1f\x7f]/.test(name);
+}
+
 export function supportsFsAccess(): boolean {
   return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 }

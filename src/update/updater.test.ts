@@ -311,18 +311,130 @@ describe('runUpdate', () => {
     expect(dec(folder.snapshot()['a-old.jar'])).toBe('A0');
   });
 
-  it('writes a case-only rename without removing the old name', async () => {
+  it.each([
+    ['the backup folder', '.modsync-backup'],
+    ['a case variant of the backup folder', '.MODSYNC-BACKUP'],
+    ['a nested path', 'sub/x.jar'],
+    ['a parent path', '../x.jar'],
+    ['a backslash path', 'sub\\x.jar'],
+    ['a name with a control character', 'x\u0000.jar'],
+    ['a non-jar name', 'x.jar.disabled'],
+    ['a dot-file jar', '.x.jar'],
+    ['an existing subfolder', 'stuff.jar'],
+    ['an existing subfolder in different case', 'STUFF.jar'],
+  ])('fails with name_conflict when the upstream name is %s', async (_, name) => {
+    const folder = createMemoryFolder({
+      'a-1.jar': 'A1',
+      [`${BACKUP_DIR}/2026-10-01T10-00-00/a-0.jar`]: 'A0',
+      'stuff.jar/readme.txt': 'r',
+    });
+    const before = folder.snapshot();
+    const b = build(name, 'A2', { downloadUrl: 'https://cdn.modrinth.com/data/x/a-2.jar' });
+    let fetched = 0;
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('a-1.jar'), build: b }], disable: [] },
+      { folder, fetch: (async () => { fetched++; return new Response(enc('A2')); }) as typeof fetch, now: () => now },
+    );
+    expect(result.failed).toEqual([{ jarId: 'a-1.jar', error: 'name_conflict' }]);
+    expect(fetched).toBe(0);
+    expect(folder.snapshot()).toEqual(before);
+  });
+
+  it('removes a partial new jar after a failed write, so Retry succeeds (step 3)', async () => {
+    const inner = createMemoryFolder({ 'old.jar': 'OLD', 'other.jar': 'O' });
+    let broken = true;
+    // Like fs-access: the file is created empty before the write itself fails.
+    const folder = {
+      ...inner,
+      async write(p: RelPath, data: Blob) {
+        if (broken && pathIs(p, 'new.jar')) {
+          await inner.write(p, new Blob([]));
+          throw new Error('disk full');
+        }
+        return inner.write(p, data);
+      },
+    };
+    const b = build('new.jar', 'NEW');
+    const plan: UpdatePlan = { from, to, updates: [{ jar: jar('old.jar'), build: b }], disable: [] };
+
+    const first = await runUpdate(plan, { folder, fetch: serve([b, 'NEW']), now: () => now });
+    expect(first.failed).toEqual([{ jarId: 'old.jar', error: 'write_failed' }]);
+    expect(topJars(inner.snapshot())).toEqual(['old.jar', 'other.jar']);
+    expect(dec(inner.snapshot()['old.jar'])).toBe('OLD');
+
+    broken = false;
+    const retry = await runUpdate(plan, { folder, fetch: serve([b, 'NEW']), now: () => now }, first.session!);
+    expect(retry.failed).toEqual([]);
+    const snap = inner.snapshot();
+    expect(topJars(snap)).toEqual(['new.jar', 'other.jar']);
+    expect(dec(snap['new.jar'])).toBe('NEW');
+    expect(dec(snap[`${BACKUP}/old.jar`])).toBe('OLD');
+  });
+
+  it('removes the new jar when the old one cannot be removed, so Retry succeeds (step 4)', async () => {
+    let broken = true;
+    const folder = createMemoryFolder(
+      { 'old.jar': 'OLD', 'other.jar': 'O' },
+      { failOn: (op, p) => broken && op === 'remove' && pathIs(p, 'old.jar') },
+    );
+    const b = build('new.jar', 'NEW');
+    const plan: UpdatePlan = { from, to, updates: [{ jar: jar('old.jar'), build: b }], disable: [] };
+
+    const first = await runUpdate(plan, { folder, fetch: serve([b, 'NEW']), now: () => now });
+    expect(first.failed).toEqual([{ jarId: 'old.jar', error: 'write_failed' }]);
+    expect(first.changes).toHaveLength(1);
+    expect(topJars(folder.snapshot())).toEqual(['old.jar', 'other.jar']);
+
+    broken = false;
+    const retry = await runUpdate(plan, { folder, fetch: serve([b, 'NEW']), now: () => now }, first.session!);
+    expect(retry.failed).toEqual([]);
+    expect(topJars(folder.snapshot())).toEqual(['new.jar', 'other.jar']);
+    expect(dec(folder.snapshot()['new.jar'])).toBe('NEW');
+  });
+
+  it('removes the old name after a case-only rename on a case-sensitive folder', async () => {
     const folder = createMemoryFolder({ 'mod.jar': 'M1' });
-    const removed: string[] = [];
-    const watched = { ...folder, remove: async (p: RelPath) => { removed.push(p.join('/')); return folder.remove(p); } };
     const b = build('Mod.jar', 'M2');
     const result = await runUpdate(
       { from, to, updates: [{ jar: jar('mod.jar'), build: b }], disable: [] },
-      { folder: watched, fetch: serve([b, 'M2']), now: () => now },
+      { folder, fetch: serve([b, 'M2']), now: () => now },
+    );
+    expect(result.failed).toEqual([]);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['Mod.jar']);
+    expect(dec(snap['Mod.jar'])).toBe('M2');
+    expect(dec(snap[`${BACKUP}/mod.jar`])).toBe('M1');
+  });
+
+  it('keeps the only file after a case-only rename on a case-insensitive folder', async () => {
+    const inner = createMemoryFolder({ 'mod.jar': 'M1' });
+    // Top-level names resolve case-insensitively, like Windows and macOS.
+    const resolve = async (p: RelPath): Promise<RelPath> => {
+      if (p.length !== 1) return p;
+      const hit = (await inner.list([])).find((e) => e.name.toLowerCase() === p[0].toLowerCase());
+      return hit ? [hit.name] : p;
+    };
+    const removed: string[] = [];
+    const folder = {
+      ...inner,
+      read: async (p: RelPath) => inner.read(await resolve(p)),
+      write: async (p: RelPath, d: Blob) => inner.write(await resolve(p), d),
+      remove: async (p: RelPath) => {
+        removed.push(p.join('/'));
+        return inner.remove(await resolve(p));
+      },
+    };
+    const b = build('Mod.jar', 'M2');
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('mod.jar'), build: b }], disable: [] },
+      { folder, fetch: serve([b, 'M2']), now: () => now },
     );
     expect(result.failed).toEqual([]);
     expect(removed).toEqual([]);
-    expect(dec(folder.snapshot()[`${BACKUP}/mod.jar`])).toBe('M1');
+    const snap = inner.snapshot();
+    expect(topJars(snap)).toEqual(['mod.jar']);
+    expect(dec(snap['mod.jar'])).toBe('M2');
+    expect(dec(snap[`${BACKUP}/mod.jar`])).toBe('M1');
   });
 
   it('runs at most 6 downloads at once by default', async () => {

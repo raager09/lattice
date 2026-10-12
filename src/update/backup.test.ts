@@ -121,6 +121,27 @@ describe('restoreLatest', () => {
     expect(dec(folder.snapshot()['a.jar'])).toBe('orig');
   });
 
+  it('never removes a `new` that is not a plain top-level jar name', async () => {
+    const older = `${BACKUP_DIR}/2026-10-01T10-00-00`;
+    const folder = createMemoryFolder({
+      'a2.jar': 'newA',
+      [`${older}/z.jar`]: 'olderBackup',
+      [`${older}/manifest.json`]: mf([]),
+      [`${dir}/a.jar`]: 'origA',
+      [`${dir}/x.jar`]: 'origX',
+      [`${dir}/manifest.json`]: mf([
+        { action: 'updated', old: 'a.jar', new: 'a2.jar', source: 'modrinth' },
+        { action: 'updated', old: 'x.jar', new: BACKUP_DIR, source: 'modrinth' },
+      ]),
+    });
+    expect(await restoreLatest(folder)).toEqual({ restored: 2 });
+    const snap = folder.snapshot();
+    expect(dec(snap['a.jar'])).toBe('origA');
+    expect(dec(snap['x.jar'])).toBe('origX');
+    expect(snap['a2.jar']).toBeUndefined();
+    expect(dec(snap[`${older}/z.jar`])).toBe('olderBackup');
+  });
+
   it('tolerates a missing new file', async () => {
     const folder = createMemoryFolder({
       [`${dir}/a.jar`]: 'orig',
