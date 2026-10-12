@@ -87,10 +87,10 @@ test('beta builds get a badge and duplicates can pick one to keep', async ({ pag
   const second = page.locator('[data-row]').filter({ hasText: 'modmenu-11.0.2 (1).jar' });
   await expect(first).toHaveCount(1);
   await expect(second).toHaveCount(1);
-  await second.getByRole('button', { name: 'Keep modmenu-11.0.2 (1).jar' }).click();
+  await second.getByRole('button', { name: 'Keep This One: modmenu-11.0.2 (1).jar', exact: true }).click();
   await expect(page.getByTestId('disable-note')).toHaveText('1 mod will be disabled');
-  await expect(second.getByRole('button', { name: /^Keep / })).toHaveAttribute('aria-pressed', 'true');
-  await expect(first.getByRole('button', { name: /^Keep / })).toHaveAttribute('aria-pressed', 'false');
+  await expect(second.getByRole('button', { name: /^Keep This One: / })).toHaveAttribute('aria-pressed', 'true');
+  await expect(first.getByRole('button', { name: /^Keep This One: / })).toHaveAttribute('aria-pressed', 'false');
   await expect(first).toContainText('Will be disabled');
   await expect(second).not.toContainText('Will be disabled');
 });
