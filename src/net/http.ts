@@ -13,7 +13,12 @@ export interface RetryOpts {
   retries?: number;
   sleep?: (ms: number) => Promise<void>;
   fetch?: typeof fetch;
+  /** Per attempt, including reading the body; rejects with a `TimeoutError` DOMException. */
+  timeoutMs?: number;
 }
+
+/** Long enough for a slow API answer; a stalled lookup then fails instead of spinning forever. */
+export const DEFAULT_TIMEOUT_MS = 20_000;
 
 const MAX_DELAY_MS = 30_000;
 
@@ -33,6 +38,23 @@ function retryDelay(res: Response, attempt: number): number {
   return 2000 * 2 ** attempt;
 }
 
+/** The attempt's timeout, combined with the caller's signal where the browser can (AbortSignal.any). */
+function attemptSignal(timeoutMs: number, caller: AbortSignal | null | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!caller) return timeout;
+  return typeof AbortSignal.any === 'function' ? AbortSignal.any([caller, timeout]) : caller;
+}
+
+/** Settles with `promise`, or rejects with the signal's reason once it aborts, whichever comes first. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 export async function fetchWithRetry(
   url: string,
   init?: RequestInit,
@@ -42,7 +64,8 @@ export async function fetchWithRetry(
   const sleep = opts.sleep ?? defaultSleep;
   for (let attempt = 0; ; attempt++) {
     const doFetch = opts.fetch ?? globalThis.fetch;
-    const res = await doFetch(url, init);
+    const signal = attemptSignal(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, init?.signal);
+    const res = await untilAborted(doFetch(url, { ...init, signal }), signal);
     if (res.ok) return res;
     if (res.status === 429 && attempt < retries) {
       await sleep(retryDelay(res, attempt));

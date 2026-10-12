@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchJson, fetchWithRetry, HttpError } from './http';
+import { DEFAULT_TIMEOUT_MS, fetchJson, fetchWithRetry, HttpError } from './http';
 
 function stub(responses: Response[]) {
   const calls: string[] = [];
@@ -52,6 +52,46 @@ describe('fetchWithRetry', () => {
     expect(err.status).toBe(500);
     expect(calls).toHaveLength(1);
     expect(sleeps).toEqual([]);
+  });
+});
+
+describe('fetchWithRetry timeouts', () => {
+  const stalled = (seen: (AbortSignal | null | undefined)[] = []) =>
+    ((_url: string, init?: RequestInit) => {
+      seen.push(init?.signal);
+      return new Promise<Response>(() => {}); // never settles, even when aborted
+    }) as unknown as typeof fetch;
+
+  it('rejects a stalled attempt after timeoutMs', async () => {
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const err = await fetchWithRetry('http://x/', undefined, { fetch: stalled(seen), timeoutMs: 20 }).catch((e) => e);
+    expect(err).toBeInstanceOf(DOMException);
+    expect((err as DOMException).name).toBe('TimeoutError');
+    expect(seen[0]?.aborted).toBe(true);
+  });
+
+  it('fetchJson rejects too, so a stalled lookup fails instead of hanging', async () => {
+    await expect(fetchJson('http://x/', undefined, { fetch: stalled(), timeoutMs: 20 })).rejects.toThrow();
+  });
+
+  it('gives every attempt a signal, 20 s by default', async () => {
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const fn = ((_url: string, init?: RequestInit) => {
+      seen.push(init?.signal);
+      return Promise.resolve(new Response('ok'));
+    }) as unknown as typeof fetch;
+    await fetchWithRetry('http://x/', undefined, { fetch: fn });
+    expect(seen[0]).toBeInstanceOf(AbortSignal);
+    expect(seen[0]?.aborted).toBe(false);
+    expect(DEFAULT_TIMEOUT_MS).toBe(20_000);
+  });
+
+  it("still honors the caller's signal", async () => {
+    const caller = new AbortController();
+    const pending = fetchWithRetry('http://x/', { signal: caller.signal }, { fetch: stalled(), timeoutMs: 60_000 });
+    caller.abort();
+    const err = await pending.catch((e) => e);
+    expect((err as DOMException).name).toBe('AbortError');
   });
 });
 
