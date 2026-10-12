@@ -1,12 +1,30 @@
-import type { BuildRef, Dependency, Identified, JarId, ResolvedMod, ScannedJar, SourceId } from './types';
+import type { BuildRef, Dependency, Identified, JarId, ResolvedMod, ScannedJar, SourceId, Target } from './types';
 
 export interface SourceData {
   identified: Map<JarId, Identified>;
   latest: Map<JarId, BuildRef | null>;
 }
 
+/** What the latest builds were looked up for. `migrating` = the target differs from the folder's current Minecraft version. */
+export interface Lookup {
+  target: Target;
+  migrating: boolean;
+}
+
 export function isNewer(latest: BuildRef, current: BuildRef): boolean {
   return latest.id !== current.id && Date.parse(latest.published) > Date.parse(current.published);
+}
+
+/**
+ * During a migration a jar that doesn't list the target version can't stay: any other build for the
+ * target is an update, even an older one (multi-branch mods publish per-version builds out of order,
+ * and a downgrade's builds are older by nature). Otherwise only a later build counts.
+ */
+function statusOf(latest: BuildRef, current: BuildRef, lookup: Lookup): 'update' | 'current' {
+  if (lookup.migrating && !current.gameVersions.includes(lookup.target.minecraft)) {
+    return latest.id !== current.id ? 'update' : 'current';
+  }
+  return isNewer(latest, current) ? 'update' : 'current';
 }
 
 interface Pick {
@@ -16,17 +34,17 @@ interface Pick {
   latest: BuildRef | null;
 }
 
-function pick(jarId: JarId, mr: SourceData, cf: SourceData | null): Pick {
+function pick(jarId: JarId, mr: SourceData, cf: SourceData | null, lookup: Lookup): Pick {
   const mrId = mr.identified.get(jarId) ?? null;
   const mrLatest = mr.latest.get(jarId) ?? null;
   const cfId = cf?.identified.get(jarId) ?? null;
   const cfLatest = cf?.latest.get(jarId) ?? null;
 
   if (mrId && mrLatest) {
-    return { status: isNewer(mrLatest, mrId.current) ? 'update' : 'current', source: 'modrinth', identified: mrId, latest: mrLatest };
+    return { status: statusOf(mrLatest, mrId.current, lookup), source: 'modrinth', identified: mrId, latest: mrLatest };
   }
   if (cfId && cfLatest) {
-    return { status: isNewer(cfLatest, cfId.current) ? 'update' : 'current', source: 'curseforge', identified: cfId, latest: cfLatest };
+    return { status: statusOf(cfLatest, cfId.current, lookup), source: 'curseforge', identified: cfId, latest: cfLatest };
   }
   if (mrId) return { status: 'not_ported', source: 'modrinth', identified: mrId, latest: null };
   if (cfId) return { status: 'not_ported', source: 'curseforge', identified: cfId, latest: null };
@@ -38,8 +56,8 @@ function keyOf(jar: ScannedJar, identified: Identified | null): string | null {
   return jar.meta ? `meta:${jar.meta.modId}` : null;
 }
 
-export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | null): ResolvedMod[] {
-  const picks = jars.map((jar) => pick(jar.id, mr, cf));
+export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | null, lookup: Lookup): ResolvedMod[] {
+  const picks = jars.map((jar) => pick(jar.id, mr, cf, lookup));
   const keys = jars.map((jar, i) => keyOf(jar, picks[i].identified));
 
   const keyCounts = new Map<string, number>();

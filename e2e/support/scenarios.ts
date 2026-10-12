@@ -16,8 +16,10 @@ import { makeJar } from '../../tests/fixtures/jars.ts';
  * `curseforge` (4 Fabric 1.21.1 jars; use with mockCurseForge): sodium (Modrinth update),
  *   cf-only-mod (known only to CurseForge; update 1.0.0 → 1.1.0 through /api/cf/download),
  *   cf-locked-mod (CurseForge update whose author disallows distribution), and an unknown jar.
+ * `multibranch` (2 Fabric 1.21.1 jars): ferritecore, whose 1.21.4 build was published before the
+ *   installed 1.21.1 build (Current at 1.21.1, Update when migrating to 1.21.4), and modmenu (Current).
  */
-export type ScenarioName = 'basic' | 'variety' | 'curseforge';
+export type ScenarioName = 'basic' | 'variety' | 'curseforge' | 'multibranch';
 
 type McLoader = 'fabric' | 'forge';
 type VersionType = 'release' | 'beta' | 'alpha';
@@ -83,6 +85,14 @@ const PROJECTS: ProjectDef[] = [
     slug: 'cloth-config', title: 'Cloth Config API', loader: 'fabric', icon: false,
     builds: [
       { version: '15.0.140', fileName: 'cloth-config-15.0.140-fabric.jar', gameVersions: ['1.21', '1.21.1', '1.21.4'], published: '2024-08-01T12:00:00Z' },
+    ],
+  },
+  {
+    // Multi-branch: one build per Minecraft version, and the 1.21.1 branch was patched after the 1.21.4 build shipped.
+    slug: 'ferritecore', title: 'FerriteCore', loader: 'fabric', icon: true,
+    builds: [
+      { version: '7.1.0+1.21.4', fileName: 'ferritecore-7.1.0+1.21.4-fabric.jar', gameVersions: ['1.21.4'], published: '2024-12-04T12:00:00Z' },
+      { version: '7.0.2+1.21.1', fileName: 'ferritecore-7.0.2+1.21.1-fabric.jar', gameVersions: ['1.21.1'], published: '2025-01-15T12:00:00Z' },
     ],
   },
   {
@@ -154,6 +164,10 @@ type FolderEntry =
 const UNKNOWN_MOD: FolderEntry = { unknown: { modId: 'my_private_mod', name: 'My Private Mod', version: '1.0.0' } };
 
 const FOLDERS: Record<ScenarioName, Record<string, FolderEntry>> = {
+  multibranch: {
+    'ferritecore-7.0.2+1.21.1-fabric.jar': { slug: 'ferritecore', version: '7.0.2+1.21.1' },
+    'modmenu-11.0.2.jar': { slug: 'modmenu', version: '11.0.2' },
+  },
   curseforge: {
     'sodium-fabric-0.6.0+mc1.21.1.jar': { slug: 'sodium', version: '0.6.0' },
     'cf-only-mod-1.0.0.jar': { cf: 'cf-only-mod', version: '1.0.0' },
@@ -264,7 +278,7 @@ versionRange = "[${gameVersions[0]},1.21)"
 function buildCatalog(): Catalog {
   const catalog: Catalog = {
     projects: new Map(), versionsByProject: new Map(), versionBySha1: new Map(), files: new Map(),
-    folders: { basic: {}, variety: {}, curseforge: {} },
+    folders: { basic: {}, variety: {}, curseforge: {}, multibranch: {} },
     cf: { mods: new Map(), files: new Map(), bytes: new Map(), fileByFingerprint: new Map() },
   };
   const jarBytes = new Map<string, Uint8Array>(); // versionId → bytes

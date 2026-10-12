@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolve } from '../sources/resolve.ts';
+import { resolve, type Lookup } from '../sources/resolve.ts';
 import type { BuildRef, Identified, JarId, ModSource, ScannedJar, SourceId, Target } from '../sources/types.ts';
 import { identifyAll, lookupAll, type Identification } from './pipeline.ts';
 
@@ -36,6 +36,7 @@ function deferred<T>() {
 
 const jars = [jar('a.jar'), jar('b.jar'), jar('c.jar')];
 const target: Target = { minecraft: '1.21.4', loader: 'fabric', channel: 'release' };
+const lookup: Lookup = { target, migrating: false };
 
 describe('identifyAll', () => {
   it('runs Modrinth and CurseForge in parallel', async () => {
@@ -87,12 +88,12 @@ describe('lookupAll', () => {
     const curseforge = fakeSource('curseforge', async () => cfIds, async () => cfLatest);
     const ids: Identification = { mr: mrIds, cf: cfIds, cfFailed: false };
 
-    const out = await lookupAll(jars, ids, target, { modrinth, curseforge });
+    const out = await lookupAll(jars, ids, lookup, { modrinth, curseforge });
     expect(modrinth.latest).toHaveBeenCalledWith(mrIds, target);
     expect(curseforge.latest).toHaveBeenCalledWith(cfIds, target);
     expect(out.cfFailed).toBe(false);
     expect(out.mods).toEqual(
-      resolve(jars, { identified: mrIds, latest: mrLatest }, { identified: cfIds, latest: cfLatest }),
+      resolve(jars, { identified: mrIds, latest: mrLatest }, { identified: cfIds, latest: cfLatest }, lookup),
     );
     expect(out.mods.map((m) => m.status)).toEqual(['update', 'update', 'unknown']);
   });
@@ -101,24 +102,34 @@ describe('lookupAll', () => {
     const modrinth = fakeSource('modrinth', async () => mrIds, async () => mrLatest);
     const curseforge = fakeSource('curseforge', async () => cfIds, async () => { throw new Error('cf down'); });
 
-    const out = await lookupAll(jars, { mr: mrIds, cf: cfIds, cfFailed: false }, target, { modrinth, curseforge });
+    const out = await lookupAll(jars, { mr: mrIds, cf: cfIds, cfFailed: false }, lookup, { modrinth, curseforge });
     expect(out.cfFailed).toBe(true);
-    expect(out.mods).toEqual(resolve(jars, { identified: mrIds, latest: mrLatest }, null));
+    expect(out.mods).toEqual(resolve(jars, { identified: mrIds, latest: mrLatest }, null, lookup));
   });
 
   it('skips CurseForge when identification already failed, and still reports cfFailed', async () => {
     const modrinth = fakeSource('modrinth', async () => mrIds, async () => mrLatest);
     const curseforge = fakeSource('curseforge', async () => cfIds, async () => cfLatest);
 
-    const out = await lookupAll(jars, { mr: mrIds, cf: null, cfFailed: true }, target, { modrinth, curseforge });
+    const out = await lookupAll(jars, { mr: mrIds, cf: null, cfFailed: true }, lookup, { modrinth, curseforge });
     expect(curseforge.latest).not.toHaveBeenCalled();
     expect(out.cfFailed).toBe(true);
-    expect(out.mods).toEqual(resolve(jars, { identified: mrIds, latest: mrLatest }, null));
+    expect(out.mods).toEqual(resolve(jars, { identified: mrIds, latest: mrLatest }, null, lookup));
+  });
+
+  it('resolves with the migration flag: an older build for the target is an update', async () => {
+    const olderForTarget = new Map<JarId, BuildRef | null>([['a.jar', build('modrinth', 'pa-1214', '2023-01-01T00:00:00Z')]]);
+    const modrinth = fakeSource('modrinth', async () => mrIds, async () => olderForTarget);
+    const ids: Identification = { mr: mrIds, cf: null, cfFailed: false };
+    const services = { modrinth, curseforge: null };
+
+    expect((await lookupAll(jars, ids, lookup, services)).mods[0].status).toBe('current');
+    expect((await lookupAll(jars, ids, { target, migrating: true }, services)).mods[0].status).toBe('update');
   });
 
   it('rejects when Modrinth latest throws', async () => {
     const modrinth = fakeSource('modrinth', async () => mrIds, async () => { throw new Error('mr down'); });
-    await expect(lookupAll(jars, { mr: mrIds, cf: null, cfFailed: false }, target, { modrinth, curseforge: null }))
+    await expect(lookupAll(jars, { mr: mrIds, cf: null, cfFailed: false }, lookup, { modrinth, curseforge: null }))
       .rejects.toThrow('mr down');
   });
 });

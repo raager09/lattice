@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isNewer, resolve, type SourceData } from './resolve';
+import { isNewer, resolve as resolveWith, type Lookup, type SourceData } from './resolve';
 import type { BuildRef, Dependency, Identified, JarId, ScannedJar, SourceId } from './types';
+
+const SAME_VERSION: Lookup = { target: { minecraft: '1.21', loader: 'fabric', channel: 'release' }, migrating: false };
+const resolve = (jars: ScannedJar[], mr: SourceData, cf: SourceData | null) => resolveWith(jars, mr, cf, SAME_VERSION);
 
 function jar(id: string, modId?: string): ScannedJar {
   return {
@@ -146,4 +149,48 @@ describe('resolve missingDeps', () => {
     const mr = data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', cur]]);
     expect(resolve([jar('a.jar')], mr, null)[0].missingDeps).toEqual([]);
   });
+});
+
+describe('resolve during a migration', () => {
+  const j = jar('a.jar');
+  const to = (minecraft: string, migrating: boolean): Lookup => ({ target: { minecraft, loader: 'fabric', channel: 'release' }, migrating });
+  // The installed build is for 1.21.1 only; the target's build was published before it (multi-branch mod).
+  const installed = (s: SourceId) => build(s, 'b1211', '2025-02-01T00:00:00Z', { gameVersions: ['1.21.1'] });
+  const olderTarget = (s: SourceId) => build(s, 'b1214', '2024-12-05T00:00:00Z', { gameVersions: ['1.21.4'] });
+  const cases: [SourceId, (cur: BuildRef, latest: BuildRef | null) => [SourceData, SourceData | null]][] = [
+    ['modrinth', (cur, latest) => [data([['a.jar', ident('modrinth', 'A', cur)]], [['a.jar', latest]]), null]],
+    ['curseforge', (cur, latest) => [empty, data([['a.jar', ident('curseforge', '9', cur)]], [['a.jar', latest]])]],
+  ];
+
+  for (const [source, sources] of cases) {
+    it(`${source}: an older target build is an update when the current jar lacks the target version`, () => {
+      const [mr, cf] = sources(installed(source), olderTarget(source));
+      expect(resolveWith([j], mr, cf, to('1.21.4', true))[0]).toMatchObject({ status: 'update', source });
+    });
+    it(`${source}: the same older build is current when not migrating`, () => {
+      const [mr, cf] = sources(installed(source), olderTarget(source));
+      expect(resolveWith([j], mr, cf, to('1.21.1', false))[0]).toMatchObject({ status: 'current', source });
+    });
+    it(`${source}: a downgrade migration updates to the older build`, () => {
+      const cur = build(source, 'b1214', '2025-02-01T00:00:00Z', { gameVersions: ['1.21.4'] });
+      const target = build(source, 'b1211', '2024-08-01T00:00:00Z', { gameVersions: ['1.21.1'] });
+      const [mr, cf] = sources(cur, target);
+      expect(resolveWith([j], mr, cf, to('1.21.1', true))[0]).toMatchObject({ status: 'update', source });
+    });
+    it(`${source}: the same build id stays current during a migration`, () => {
+      const [mr, cf] = sources(installed(source), installed(source));
+      expect(resolveWith([j], mr, cf, to('1.21.4', true))[0]).toMatchObject({ status: 'current', source });
+    });
+    it(`${source}: the date guard applies when the current jar already lists the target version`, () => {
+      const cur = build(source, 'multi', '2025-02-01T00:00:00Z', { gameVersions: ['1.21.1', '1.21.4'] });
+      const [mr, cf] = sources(cur, olderTarget(source));
+      expect(resolveWith([j], mr, cf, to('1.21.4', true))[0]).toMatchObject({ status: 'current', source });
+      const [mr2, cf2] = sources(cur, build(source, 'newest', '2025-03-01T00:00:00Z', { gameVersions: ['1.21.4'] }));
+      expect(resolveWith([j], mr2, cf2, to('1.21.4', true))[0]).toMatchObject({ status: 'update', source });
+    });
+    it(`${source}: no target build is still not ported during a migration`, () => {
+      const [mr, cf] = sources(installed(source), null);
+      expect(resolveWith([j], mr, cf, to('1.21.4', true))[0]).toMatchObject({ status: 'not_ported', source });
+    });
+  }
 });
