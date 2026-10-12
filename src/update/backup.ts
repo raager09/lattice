@@ -110,10 +110,13 @@ export async function restoreLatest(folder: FolderAccess): Promise<{ restored: n
   for (const change of [...manifest.changes].reverse()) {
     const copy = await folder.read([...dir, change.old]);
     if (!copy) continue;
+    // Buffer first: File reads are lazy, and nothing may be deleted until the
+    // backup bytes are safely in memory.
+    const bytes = new Blob([await copy.arrayBuffer()]);
     if (change.action === 'updated' && change.new !== null && change.new !== change.old) {
       await folder.remove([change.new]);
     }
-    await folder.write([change.old], copy);
+    await folder.write([change.old], bytes);
     restored++;
   }
   await folder.remove(dir);
