@@ -12,7 +12,7 @@ Vite + React + TypeScript single-page app, plus one Vercel Edge Function that pr
 - `api/cf/[...path].ts` and `api/_lib/` the CurseForge Edge Function (proxy, origin check, download relay)
 - `e2e/` Playwright journeys; `tests/fixtures/api/` recorded API responses
 - `scripts/record-modrinth.ts` fixture recorder
-- `src/brand.ts` app name and origin (change branding here)
+- `src/brand.ts` app name and origin (change branding here, and in the SEO tags in `index.html`, `public/robots.txt` and `public/sitemap.xml`; a test checks they match)
 
 ## Local development
 
@@ -54,8 +54,9 @@ Maintainer checklist.
 2. **Domain.** Add `lattice.wtf` in the project's Settings → Domains and set the DNS records Vercel shows. Add `www.lattice.wtf` as a redirect to `lattice.wtf`. The proxy only accepts the exact origin `https://lattice.wtf` in production, so CurseForge works only on the apex domain, not on `lattice.vercel.app`. Confirm `https://lattice.wtf` shows the Idle screen and `GET /api/cf/status` returns `{"enabled":false}`.
 3. **Environment variables.** In the Vercel project settings, confirm "Automatically expose System Environment Variables" is ON. The origin check reads `VERCEL_ENV`, and treats a missing value as production.
 4. **Rate limit.** Dashboard, Firewall, Rules: rate limit on path prefix `/api/cf/`, 120 requests per 60 s per IP, fixed window, action 429. Verify with ~130 curl requests in a loop; the tail should return 429. If rate limiting is not available on the plan, add `@upstash/ratelimit` and `@upstash/redis` (server-only) in `api/_lib/cf-proxy.ts` with the same limit, a unit test that the 121st call returns 429, and record the change in the spec.
-5. **Usage alerts.** Enable Vercel usage notifications for function invocations and data transfer.
-6. **When the CurseForge key arrives.**
+5. **Search.** Add `https://lattice.wtf` as a property in Google Search Console, verify it with the DNS TXT record, and submit `https://lattice.wtf/sitemap.xml`. Check the share preview with a link-preview tool after deploy.
+6. **Usage alerts.** Enable Vercel usage notifications for function invocations and data transfer.
+7. **When the CurseForge key arrives.**
    - `npx vercel env add CF_API_KEY production`, then the same for `preview`, and redeploy.
    - Re-record the fixtures in `tests/fixtures/api/curseforge/`.
    - Add the real-jar murmur2 assertion in `src/scan/murmur2.test.ts`.
