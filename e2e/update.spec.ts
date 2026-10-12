@@ -123,6 +123,30 @@ test('a migration disables not-ported mods by default and says which loader to i
   expect(files[folder + CONTINUITY]).toBeDefined();
 });
 
+test('a migration with every update unchecked offers Disable 1 Mod and only disables', async ({ page }) => {
+  const { jars } = await open(page);
+  await page.getByLabel('Target version').selectOption('1.21.4');
+  await expect(page.getByRole('button', { name: 'Not ported 1' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Update 3 Mods' })).toBeVisible({ timeout: 10_000 });
+  for (const name of ['Sodium', 'Iris Shaders', 'Lithium']) await row(page, name).getByRole('checkbox').uncheck();
+
+  const button = updateBar(page).getByRole('button', { name: 'Disable 1 Mod' });
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(done(page)).toContainText('0 updated · 1 disabled');
+
+  const files = await readFolder(page);
+  expect(Object.keys(topLevel(files)).sort()).toEqual(Object.keys(jars).filter((j) => j !== CONTINUITY).sort());
+  const [folder] = backupFolders(files);
+  expect(files[folder + CONTINUITY]).toBe(sha1(jars[CONTINUITY]));
+});
+
+test('an empty plan shows a disabled Nothing to Update button', async ({ page }) => {
+  await open(page);
+  for (const name of ['Sodium', 'Iris Shaders', 'Lithium']) await row(page, name).getByRole('checkbox').uncheck();
+  await expect(updateBar(page).getByRole('button', { name: 'Nothing to Update' })).toBeDisabled();
+});
+
 test('a denied folder permission asks for access instead of failing', async ({ page }) => {
   await page.addInitScript(() => {
     const answer = async () => (window as { __permission?: PermissionState }).__permission ?? 'denied';

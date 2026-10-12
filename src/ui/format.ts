@@ -30,6 +30,13 @@ export function updateLabel(n: number): string {
   return `Update ${noun(n, 'Mod', 'Mods')}`;
 }
 
+/** The primary button for a plan: its updates, else its disables, else nothing to do. */
+export function planLabel(updates: number, disables: number): string {
+  if (updates > 0) return updateLabel(updates);
+  if (disables > 0) return `Disable ${noun(disables, 'Mod', 'Mods')}`;
+  return 'Nothing to Update';
+}
+
 /** `9 updated · 4 disabled`, plus `· 1 failed` only when something failed. */
 export function doneSummary(r: UpdateResult): string {
   const updated = r.changes.filter((c) => c.action === 'updated').length;
