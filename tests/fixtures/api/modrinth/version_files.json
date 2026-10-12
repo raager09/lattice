@@ -1,0 +1,214 @@
+{
+  "1b4e44a74c850d407518bc5cbe33eec9577ad9e9": {
+    "game_versions": [
+      "1.21",
+      "1.21.1"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "environment": "client_only",
+    "id": "kuOV4Ece",
+    "project_id": "YL57xq9U",
+    "author_id": "DzLrfrbK",
+    "featured": true,
+    "name": "Iris 1.7.3 for Minecraft 1.21",
+    "version_number": "1.7.3+1.21",
+    "changelog": "This release fixes a critical bug relating to name tag crashes, as well as a less critical bug related to the dragon death animation.",
+    "changelog_url": null,
+    "date_published": "2024-07-01T00:12:05.988508Z",
+    "downloads": 6867309,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "tDn86UWl",
+        "hashes": {
+          "sha512": "bcd9b4f5cef1521c00b59cc9409725556922a077c60f62ba834dca680e29f334660a7c68150ff827779fb888585042b1ba687dfce6fd4d650507d9c59f023703",
+          "sha1": "1b4e44a74c850d407518bc5cbe33eec9577ad9e9"
+        },
+        "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/kuOV4Ece/iris-1.7.3%2Bmc1.21.jar",
+        "filename": "iris-1.7.3+mc1.21.jar",
+        "primary": true,
+        "size": 2707610,
+        "file_type": null
+      }
+    ],
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "AANobbMI",
+        "file_name": null,
+        "dependency_type": "required"
+      }
+    ]
+  },
+  "669a75bcbba10bc3fa15f31733587cefb8779064": {
+    "game_versions": [
+      "1.21.1"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "environment": "client_or_server_prefers_both",
+    "id": "VAjB0MYF",
+    "project_id": "P7dR8mSH",
+    "author_id": "JZA4dW8o",
+    "featured": false,
+    "name": "[1.21.1] Fabric API 0.102.0+1.21.1",
+    "version_number": "0.102.0+1.21.1",
+    "changelog": "- Bump version (modmuss50)\n- Add an API to add additional supported blocks to block entity types. (#4009) (modmuss)\n",
+    "changelog_url": null,
+    "date_published": "2024-08-07T18:22:52.622035Z",
+    "downloads": 162142,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "e4IABI6D",
+        "hashes": {
+          "sha512": "b4087165474f77f80414fd1f61c9c9ed921e39c1eb8fb4a6027ae3c01955bb7d4c028c7ca55cb9ed112bdbdaa4796141d55f082c91a33622a5acf68fd28c8e4c",
+          "sha1": "669a75bcbba10bc3fa15f31733587cefb8779064"
+        },
+        "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/VAjB0MYF/fabric-api-0.102.0%2B1.21.1.jar",
+        "filename": "fabric-api-0.102.0+1.21.1.jar",
+        "primary": true,
+        "size": 2286038,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  },
+  "e4ba66f6036a4902433bb517d55120c4237c512f": {
+    "game_versions": [
+      "1.21",
+      "1.21.1-rc1",
+      "1.21.1"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "environment": "client_only",
+    "id": "xhN1IvHi",
+    "project_id": "mOgUt4GM",
+    "author_id": "uF4fzWRt",
+    "featured": false,
+    "name": "v11.0.1 for 1.21",
+    "version_number": "11.0.1",
+    "changelog": "- Fixed \"Server Links\" button overlapping Mods button in \"Insert\" mode",
+    "changelog_url": null,
+    "date_published": "2024-06-21T14:44:44.493843Z",
+    "downloads": 3249927,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "KTEAIuls",
+        "hashes": {
+          "sha1": "e4ba66f6036a4902433bb517d55120c4237c512f",
+          "sha512": "01fe4782bd8036a9e5ebb749fc22f32834ac228d0ea025b89687a1bcd7296b1312c5a46cb1480bc9851380297c3ee4b57f966c09af6a901b092023c8e23032a2"
+        },
+        "url": "https://cdn.modrinth.com/data/mOgUt4GM/versions/xhN1IvHi/modmenu-11.0.1.jar",
+        "filename": "modmenu-11.0.1.jar",
+        "primary": true,
+        "size": 975390,
+        "file_type": null
+      }
+    ],
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "P7dR8mSH",
+        "file_name": null,
+        "dependency_type": "required"
+      },
+      {
+        "version_id": null,
+        "project_id": "eXts2L7r",
+        "file_name": null,
+        "dependency_type": "required"
+      }
+    ]
+  },
+  "d67e66ea4bb2409997b636dae4203d33764cdcc8": {
+    "game_versions": [
+      "1.21",
+      "1.21.1"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "environment": "client_only",
+    "id": "RncWhTxD",
+    "project_id": "AANobbMI",
+    "author_id": "DzLrfrbK",
+    "featured": true,
+    "name": "Sodium 0.5.11",
+    "version_number": "mc1.21-0.5.11",
+    "changelog": "This is a minor release of Sodium, further fixing driver checks, adding minor fixes for fluid rendering, and fixing a crash when using specific resource packs that changed the clouds texture.",
+    "changelog_url": null,
+    "date_published": "2024-06-29T13:45:49.041594Z",
+    "downloads": 9667993,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "DK1HDUEk",
+        "hashes": {
+          "sha1": "d67e66ea4bb2409997b636dae4203d33764cdcc8",
+          "sha512": "a8a4520c2891e6a3c891b0b5c1106c29851a97c8e5a0131fe94cdcdfd755b679ce55dbaeafd14638ef7987b8efcd32619209aba4460762027f1a2ebe121a4046"
+        },
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/RncWhTxD/sodium-fabric-0.5.11%2Bmc1.21.jar",
+        "filename": "sodium-fabric-0.5.11+mc1.21.jar",
+        "primary": true,
+        "size": 982671,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  },
+  "25ab173627db3ed587380ddf635844d7a97ec6c4": {
+    "game_versions": [
+      "1.21.1"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "environment": "client_or_server_prefers_both",
+    "id": "5szYtenV",
+    "project_id": "gvQqBUqZ",
+    "author_id": "uhPSqlnd",
+    "featured": false,
+    "name": "Lithium 0.13.0",
+    "version_number": "mc1.21.1-0.13.0",
+    "changelog": "Lithium 0.13.0 is the first release for 1.21.1. It fixes an issue and adds two new optimizations for goats and frogs.\n\n## Additions\n- new: LongJumpTask random weighted choice optimization\n- new: nonvanilla FrogAttackablesSensor optimization (enable with `mixin.minimal_nonvanilla=true` in the lithium.properties file. The frog target selection will deviate slightly from vanilla behavior.)\n\n## Fixes and Changes\n- fix: Hoppers not transferring to ChiseledBookshelfBlockEntity when multiple books are in a stack\n- change: replace hashmap in brain collection optimization\n- change: enable explosion exposure optimizations by default",
+    "changelog_url": null,
+    "date_published": "2024-08-11T17:21:32.983114Z",
+    "downloads": 744084,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "vi47i3lJ",
+        "hashes": {
+          "sha1": "25ab173627db3ed587380ddf635844d7a97ec6c4",
+          "sha512": "d4bd9a9cc37daad8828aa4fa9ca20e4f89d10e30cf6daf4546ef4cf4a684ba21ea0865a9c23cef9d1f4348e9ba4aca9aaca3db9f99534fc610fa78a5ca0bf151"
+        },
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/5szYtenV/lithium-fabric-mc1.21.1-0.13.0.jar",
+        "filename": "lithium-fabric-mc1.21.1-0.13.0.jar",
+        "primary": true,
+        "size": 752726,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  }
+}

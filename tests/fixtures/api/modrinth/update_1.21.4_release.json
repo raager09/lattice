@@ -1,0 +1,210 @@
+{
+  "25ab173627db3ed587380ddf635844d7a97ec6c4": {
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "environment": "client_or_server_prefers_both",
+    "id": "u8pHPXJl",
+    "project_id": "gvQqBUqZ",
+    "author_id": "uhPSqlnd",
+    "featured": false,
+    "name": "Lithium 0.15.3 for Fabric",
+    "version_number": "mc1.21.4-0.15.3-fabric",
+    "changelog": "Lithium 0.15.3 for Minecraft 1.21.4 fixes a few issues with experimental settings.\n\nMake sure to take a backup of your world before using the mod and please report any bugs and mod compatibility issues at the [issue tracker](https://github.com/CaffeineMC/lithium-fabric/issues). You can check the [description of each optimization](https://github.com/CaffeineMC/lithium/blob/mc1.21.4-0.15.3/lithium-mixin-config.md) and how to disable it when encountering a problem.\n\n## Fixes\n- Fix various issues and mod compatibility problems with experimental client brain optimization\n\n## Additions\n- Experimental client biome particle spawning optimization\n- Experimental client entity ticking optimizations",
+    "changelog_url": null,
+    "date_published": "2025-04-09T00:36:52.818932Z",
+    "downloads": 4230348,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "8xIzIwVS",
+        "hashes": {
+          "sha1": "b7100505d1178b0f9a1dac4a24472ad1293b890c",
+          "sha512": "b8b541c0e968571c8972872b342e34b92573bc9210d455dc1349589f30a67a90d930dbfd99b176ab9b110350ceb53e11118378dc13a35e83a9090826627bdac0"
+        },
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/u8pHPXJl/lithium-fabric-0.15.3%2Bmc1.21.4.jar",
+        "filename": "lithium-fabric-0.15.3+mc1.21.4.jar",
+        "primary": true,
+        "size": 797555,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  },
+  "d67e66ea4bb2409997b636dae4203d33764cdcc8": {
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "environment": "client_only",
+    "id": "c3YkZvne",
+    "project_id": "AANobbMI",
+    "author_id": "TEZXhE2U",
+    "featured": false,
+    "name": "Sodium 0.6.13 for Fabric 1.21.4",
+    "version_number": "mc1.21.4-0.6.13-fabric",
+    "changelog": "- Improved compatibility with some NeoForge mods that use the Fabric Rendering API.\n- Improved compatibility with some Fabric mods when they're used on NeoForge with Sinytra Connector.\n- Fixed an incompatibility with _Snow Real Magic!_ and some other mods that would cause holes to appear in the world.\n- Fixed an issue with mods that use animated sprites in the user interface which was causing their sprites to not be animated.\n- Disabled the use of certain developer options in production which were being modified unnecessarily by other mods.\n- Marked PojavLauncher as incompatible due to multiple severe and unresolved issues.\n- Marked BetterEnd as incompatible due to it enabling code when Sodium is present that causes frequent and difficult to understand crashes.\n- Added a warning for when resource packs try to replace the shaders used by Sodium's improved cloud renderer.",
+    "changelog_url": null,
+    "date_published": "2025-04-04T00:09:49.666331Z",
+    "downloads": 5610476,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "Ya4LV6Qd",
+        "hashes": {
+          "sha1": "c881d2db971207c396b5629632437f1520c0c478",
+          "sha512": "2c72ca2ddfd27e29ff6c24fccdf6f3d80857bd1014c707017f96cb4a424f94918e53ba21d85f22e3c9171803f8d2c12c99ae857d38d8e85546cc65960b95a2f1"
+        },
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/c3YkZvne/sodium-fabric-0.6.13%2Bmc1.21.4.jar",
+        "filename": "sodium-fabric-0.6.13+mc1.21.4.jar",
+        "primary": true,
+        "size": 1306799,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  },
+  "1b4e44a74c850d407518bc5cbe33eec9577ad9e9": {
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "environment": "client_only",
+    "id": "Ca054sTe",
+    "project_id": "YL57xq9U",
+    "author_id": "DzLrfrbK",
+    "featured": false,
+    "name": "Iris 1.8.8 for Fabric 1.21.4",
+    "version_number": "1.8.8+1.21.4-fabric",
+    "changelog": "Fixes a crash with some packs",
+    "changelog_url": null,
+    "date_published": "2025-02-20T15:04:52.100298Z",
+    "downloads": 4770502,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "WfJkDP1H",
+        "hashes": {
+          "sha512": "5296c4b0c0be6d5259b985577154c02e6534818465205e6995b5229b26414b423d333199152693118a897f31312e4de051abe28df7d0dd0950c8b649e54a50a0",
+          "sha1": "54f7ab6450530bdca2ba44887b53458f78a256ef"
+        },
+        "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/Ca054sTe/iris-fabric-1.8.8%2Bmc1.21.4.jar",
+        "filename": "iris-fabric-1.8.8+mc1.21.4.jar",
+        "primary": true,
+        "size": 2682702,
+        "file_type": null
+      }
+    ],
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "AANobbMI",
+        "file_name": null,
+        "dependency_type": "required"
+      }
+    ]
+  },
+  "669a75bcbba10bc3fa15f31733587cefb8779064": {
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "environment": "client_or_server_prefers_both",
+    "id": "p96k10UR",
+    "project_id": "P7dR8mSH",
+    "author_id": "JZA4dW8o",
+    "featured": false,
+    "name": "[1.21.4] Fabric API 0.119.4+1.21.4",
+    "version_number": "0.119.4+1.21.4",
+    "changelog": "- Bump version (modmuss50)\n- Add FabricItem#getCreatorNamespace (#4746) (#4795) (Cassian Godsted, Shnupbups)\n",
+    "changelog_url": null,
+    "date_published": "2025-08-08T13:22:14.841585Z",
+    "downloads": 6347807,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "9aQezMA2",
+        "hashes": {
+          "sha1": "1c7871b6af04edc8b8f0dbad12606d67f6118a11",
+          "sha512": "16b679f6a42549ca3b6bc147de710b2c8ba2d5e4661ed88df22782c05a4a5f6c1163d7b13867687ed91acde0fdfe5a5037d05662431c946865b58396284e7ee7"
+        },
+        "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/p96k10UR/fabric-api-0.119.4%2B1.21.4.jar",
+        "filename": "fabric-api-0.119.4+1.21.4.jar",
+        "primary": true,
+        "size": 2149128,
+        "file_type": null
+      }
+    ],
+    "dependencies": []
+  },
+  "e4ba66f6036a4902433bb517d55120c4237c512f": {
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "environment": "client_only",
+    "id": "qEKKsTqd",
+    "project_id": "mOgUt4GM",
+    "author_id": "uF4fzWRt",
+    "featured": false,
+    "name": "v13.0.4 for 1.21.4",
+    "version_number": "13.0.4",
+    "changelog": "- Fix inversion of config mode (thanks sisby-folk)",
+    "changelog_url": null,
+    "date_published": "2026-03-25T01:16:45.047605Z",
+    "downloads": 1176017,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "id": "Sf9q3wnW",
+        "hashes": {
+          "sha1": "b5d816f6df9ffb9af8f9c2b43dfb15d9bbfcf400",
+          "sha512": "863f7c367898e0fce283b11554d253f05acadf46057ab0d2c14a592582ce35bbd9cf4f4b8cf1e3658a6f7a4bb765f9e49a8a02127edbe017daeea8fb24b0ab4f"
+        },
+        "url": "https://cdn.modrinth.com/data/mOgUt4GM/versions/qEKKsTqd/modmenu-13.0.4.jar",
+        "filename": "modmenu-13.0.4.jar",
+        "primary": true,
+        "size": 1050885,
+        "file_type": null
+      }
+    ],
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "P7dR8mSH",
+        "file_name": null,
+        "dependency_type": "required"
+      },
+      {
+        "version_id": null,
+        "project_id": "eXts2L7r",
+        "file_name": null,
+        "dependency_type": "required"
+      }
+    ]
+  }
+}
