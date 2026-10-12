@@ -586,6 +586,26 @@ describe('runUpdate', () => {
     expect(dec(snap['mod.jar'])).toBe('M1');
   });
 
+  it('backs up both A.jar and a.jar on a case-sensitive folder, so Restore returns both', async () => {
+    const folder = createMemoryFolder({ 'A.jar': 'UPPER', 'a.jar': 'lower' });
+    const b = build('a-2.jar', 'lower 2');
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('a.jar'), build: b }], disable: [jar('A.jar')] },
+      { folder, fetch: serve([b, 'lower 2']), now: () => now },
+    );
+    expect(result.failed).toEqual([]);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['a-2.jar']);
+    expect(dec(snap[`${BACKUP}/A.jar`])).toBe('UPPER');
+    expect(dec(snap[`${BACKUP}/a.jar`])).toBe('lower');
+
+    expect(await restoreLatest(folder)).toEqual({ restored: 2 });
+    const after = folder.snapshot();
+    expect(topJars(after)).toEqual(['A.jar', 'a.jar']);
+    expect(dec(after['A.jar'])).toBe('UPPER');
+    expect(dec(after['a.jar'])).toBe('lower');
+  });
+
   it('runs at most 6 downloads at once by default', async () => {
     const files: Record<string, string> = {};
     const updates = Array.from({ length: 10 }, (_, i) => {
