@@ -68,14 +68,35 @@ function chooseFileId(mod: CfMod, target: Target): number | null {
   return best;
 }
 
-/** True only when the proxy answers `{ enabled: true }`; any failure means disabled. */
-export async function fetchCfStatus(fetchImpl?: typeof fetch): Promise<boolean> {
+const STATUS_TIMEOUT_MS = 3000;
+/** The proxy rejects lists longer than this. */
+const MAX_ITEMS = 1000;
+
+/** True only when the proxy answers `{ enabled: true }` in time; any failure or hang means disabled. */
+export async function fetchCfStatus(fetchImpl?: typeof fetch, timeoutMs = STATUS_TIMEOUT_MS): Promise<boolean> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const doFetch = fetchImpl ?? globalThis.fetch;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+  });
   try {
-    const body = await fetchJson<{ enabled?: unknown }>('/api/cf/status', undefined, { fetch: fetchImpl, retries: 0 });
+    const body = await Promise.race([
+      fetchJson<{ enabled?: unknown }>('/api/cf/status', { signal }, { fetch: doFetch, retries: 0 }),
+      timedOut,
+    ]);
     return body.enabled === true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+function chunks<T>(items: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += MAX_ITEMS) out.push(items.slice(i, i + MAX_ITEMS));
+  return out;
 }
 
 export function createCurseForgeSource(opts: FetchOpts = {}): ModSource {
@@ -98,11 +119,13 @@ export function createCurseForgeSource(opts: FetchOpts = {}): ModSource {
       const result = new Map<JarId, Identified>();
       if (jarsByFingerprint.size === 0) return result;
 
-      const { data: { exactMatches } } = await fetchJson<CfFingerprints>(
-        `${base}/fingerprints`, post({ fingerprints: [...jarsByFingerprint.keys()] }), retry);
+      const exactMatches = (await Promise.all(chunks([...jarsByFingerprint.keys()]).map((fingerprints) =>
+        fetchJson<CfFingerprints>(`${base}/fingerprints`, post({ fingerprints }), retry)))
+      ).flatMap((r) => r.data.exactMatches);
       if (exactMatches.length === 0) return result;
-      const { data: mods } = await fetchJson<{ data: CfMod[] }>(
-        `${base}/mods`, post({ modIds: [...new Set(exactMatches.map((m) => m.id))] }), retry);
+      const mods = (await Promise.all(chunks([...new Set(exactMatches.map((m) => m.id))]).map((modIds) =>
+        fetchJson<{ data: CfMod[] }>(`${base}/mods`, post({ modIds }), retry)))
+      ).flatMap((r) => r.data);
       const modById = new Map(mods.map((m) => [m.id, m]));
 
       for (const match of exactMatches) {
@@ -131,8 +154,9 @@ export function createCurseForgeSource(opts: FetchOpts = {}): ModSource {
       }
       if (chosen.size === 0) return result;
 
-      const { data: files } = await fetchJson<{ data: CfFile[] }>(
-        `${base}/files`, post({ fileIds: [...new Set(chosen.values())] }), retry);
+      const files = (await Promise.all(chunks([...new Set(chosen.values())]).map((fileIds) =>
+        fetchJson<{ data: CfFile[] }>(`${base}/files`, post({ fileIds }), retry)))
+      ).flatMap((r) => r.data);
       const fileById = new Map(files.map((f) => [f.id, f]));
       for (const [jarId, fileId] of chosen) {
         const file = fileById.get(fileId);
