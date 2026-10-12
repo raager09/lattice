@@ -4,6 +4,8 @@ import styles from './ModRow.module.css';
 import { statusClass } from './wave.ts';
 
 const STATUS_LABEL: Record<Status, string> = { update: 'Update', current: 'Current', not_ported: 'Not ported', unknown: 'Unknown' };
+const PROGRESS_LABEL: Record<Exclude<RowProgress, 'done'>, string> = { queued: 'Queued', downloading: 'Downloading…', failed: 'Failed' };
+const PROGRESS_CLASS: Record<RowProgress, 'up' | 'np' | 'ok'> = { queued: 'ok', downloading: 'up', done: 'up', failed: 'np' };
 const SOURCE_LABEL = { modrinth: 'Modrinth', curseforge: 'CurseForge' } as const;
 const TILE_COLORS = [
   ['#1e3a2a', '#6fbf4a'], ['#2a2140', '#c4b5fd'], ['#1f2937', '#93c5fd'], ['#3a2a14', '#fdba74'], ['#14283a', '#7dd3fc'],
@@ -31,6 +33,9 @@ function Icon({ name, url }: { name: string; url: string | null }) {
   );
 }
 
+/** Where a planned jar is in an update run: not started, downloading, finished or failed. */
+export type RowProgress = 'queued' | 'downloading' | 'done' | 'failed';
+
 export interface ModRowProps {
   mod: ResolvedMod;
   selected: boolean;
@@ -40,20 +45,33 @@ export interface ModRowProps {
   disabling: boolean;
   /** This jar is the kept copy of its duplicate pair. */
   kept: boolean;
+  /** Set while this jar is part of an update run (updating and done). */
+  progress: RowProgress | null;
   delayMs: number;
   onToggle(id: string): void;
   onKeep(key: string, id: string): void;
+  /** Offered on a failed row when the update can be retried. */
+  onRetry: ((id: string) => void) | null;
 }
 
-export function ModRow({ mod, selected, locked, disabling, kept, delayMs, onToggle, onKeep }: ModRowProps) {
+export function ModRow({ mod, selected, locked, disabling, kept, progress, delayMs, onToggle, onKeep, onRetry }: ModRowProps) {
   const name = modName(mod);
   const version = mod.current?.versionNumber ?? mod.jar.meta?.version ?? null;
   const notes: string[] = [];
   if (mod.missingDeps.length > 0) notes.push(`Requires ${mod.missingDeps.map((d) => d.title).join(', ')}`);
-  if (disabling) notes.push('Will be disabled');
+  if (disabling && progress === null) notes.push('Will be disabled');
+  const statusLabel = progress === null ? STATUS_LABEL[mod.status]
+    : progress === 'done' ? (disabling ? 'Disabled' : 'Updated')
+    : PROGRESS_LABEL[progress];
+  const statusTone = progress === null ? statusClass(mod.status) : disabling && progress === 'done' ? 'ok' : PROGRESS_CLASS[progress];
 
   return (
-    <div className={styles.row} data-row data-status={statusClass(mod.status)} style={{ '--d': `${delayMs}ms` } as CSSProperties}>
+    <div
+      className={styles.row}
+      data-row
+      data-status={statusClass(mod.status)}
+      data-progress={progress ?? undefined}
+      style={{ '--d': `${delayMs}ms` } as CSSProperties}>
       <input
         type="checkbox"
         className={styles.check}
@@ -82,8 +100,13 @@ export function ModRow({ mod, selected, locked, disabling, kept, delayMs, onTogg
         ) : version}
       </span>
       <span className={styles.src}>{mod.source ? SOURCE_LABEL[mod.source] : ''}</span>
-      <span className={`${styles.st} ${styles[statusClass(mod.status)]}`}>{STATUS_LABEL[mod.status]}</span>
+      <span className={`${styles.st} ${styles[statusTone]} ${progress === 'downloading' ? styles.busy : ''}`}>{statusLabel}</span>
       <span className={styles.actions}>
+        {progress === 'failed' && onRetry && (
+          <button type="button" className={styles.retry} onClick={() => onRetry(mod.jar.id)}>
+            Retry<span className={styles.sr}> {name}</span>
+          </button>
+        )}
         {mod.duplicate && mod.duplicateKey !== null && (
           <button type="button" className={styles.keep} aria-label={`Keep ${mod.jar.fileName}`} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
             Keep This One

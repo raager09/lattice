@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useModsync } from '../state/controller.tsx';
 import { filterByTab, selectCounts, selectUpdatePlan, type Tab } from '../state/store.ts';
-import { ModTable } from './ModTable.tsx';
+import { Done } from './Done.tsx';
+import { GrantAccess } from './GrantAccess.tsx';
+import { ModTable, planProgress } from './ModTable.tsx';
 import styles from './Review.module.css';
 import { ScanGrid } from './ScanGrid.tsx';
 import { SummaryStrip } from './SummaryStrip.tsx';
 import { readTab, writeTab } from './tab-url.ts';
-import { GRID_COLS, noun, waveDelay } from './wave.ts';
+import bar from './UpdateBar.module.css';
+import { UpdateBar } from './UpdateBar.tsx';
+import { noun } from './format.ts';
+import { GRID_COLS, waveDelay } from './wave.ts';
 
 const WAVE_TAIL_MS = 680;   // the last block's pop-in
 const HOLD_MS = 2100;       // the finished grid stays up this long
@@ -44,6 +49,8 @@ function ReviewRun({ tab, onTab, staggered }: { tab: Tab; onTab(t: Tab): void; s
 
   const mods = state.mods ?? [];
   const disabled = selectUpdatePlan(state).disable.length;
+  const progress = planProgress(state);
+  const bars = Object.fromEntries(Object.entries(progress).map(([id, p]) => [id, p === 'done' ? 'done' : 'pending'] as const));
 
   return (
     <>
@@ -55,13 +62,19 @@ function ReviewRun({ tab, onTab, staggered }: { tab: Tab; onTab(t: Tab): void; s
         )}
         {stage !== 'grid' && (
           <div className={styles.stripwrap}>
-            <SummaryStrip mods={mods} counts={selectCounts(state)} tab={tab} onTab={onTab} />
+            <SummaryStrip mods={mods} counts={selectCounts(state)} tab={tab} onTab={onTab} progress={bars} />
           </div>
         )}
       </div>
       {stage === 'listed' && <ModTable mods={filterByTab(mods, tab)} stagger={staggered} />}
-      {stage === 'listed' && disabled > 0 && (
+      {stage === 'listed' && disabled > 0 && state.phase === 'review' && (
         <p className={styles.footer} data-testid="disable-note">{noun(disabled, 'mod', 'mods')} will be disabled</p>
+      )}
+      {stage === 'listed' && (
+        <div className={bar.dock}>
+          {state.needsPermission && <GrantAccess />}
+          {state.phase === 'done' ? <Done /> : <UpdateBar />}
+        </div>
       )}
     </>
   );

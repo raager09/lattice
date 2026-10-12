@@ -1,0 +1,32 @@
+/* The review footer: docked to the bottom of the viewport while the list scrolls. */
+.dock {
+  position: sticky; bottom: 0; z-index: 1;
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px;
+  padding: 12px 22px; font-size: 12px; color: var(--fg-3);
+}
+.bar + .bar { border-top: 1px solid var(--line); }
+
+.info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; min-width: 0; }
+.info p { margin: 0; }
+.path { font-family: 'Geist Mono', monospace; color: var(--fg-2); overflow-wrap: anywhere; }
+
+.check { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); cursor: pointer; }
+.check input { margin: 0; width: 14px; height: 14px; accent-color: var(--grass); cursor: pointer; }
+.check input:disabled { cursor: default; opacity: .4; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+
+.summary { margin: 0; font-size: 14px; font-weight: 500; color: var(--fg); }
+.note { margin: 0; color: var(--fg-2); }
+
+.prompt { color: var(--fg); }
+.prompt p { display: flex; align-items: center; gap: 10px; margin: 0; }
+.prompt p::before { content: ''; flex: none; width: 8px; height: 8px; background: var(--amber); }
+
+@media (max-width: 719px) {
+  .bar { padding-inline: 16px; }
+}
