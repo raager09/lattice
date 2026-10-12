@@ -65,7 +65,7 @@ Maintainer checklist.
 
 In Chrome, against production, with a real Fabric folder of 40 or more mods:
 
-- [ ] Results appear in under 3 s (picker closing to review strip, timed in the DevTools Performance panel)
+- [ ] Results appear in under 3 s (from the picker closing to the result wave starting, when the blocks turn to status colors; timed in the DevTools Performance panel. The grid then holds about 2 s by design before the review strip)
 - [ ] A 1.21.1 to 1.21.4 migration completes
 - [ ] The game launches with the updated folder
 - [ ] Restore returns the original files
