@@ -62,15 +62,42 @@ export async function pickFolder(): Promise<FolderAccess | null> {
   }
 }
 
+/** Whether dropping a folder works here: as a handle (Chromium) or a directory entry (Firefox, Safari). */
+export function canDropFolders(
+  item: { prototype: object } | undefined = typeof DataTransferItem === 'undefined' ? undefined : DataTransferItem,
+): boolean {
+  return item !== undefined && ('getAsFileSystemHandle' in item.prototype || 'webkitGetAsEntry' in item.prototype);
+}
+
+/** The top-level mod jars of a dropped directory entry. readEntries answers in batches until an empty one. */
+async function jarsInDirectory(dir: FileSystemDirectoryEntry): Promise<File[]> {
+  const reader = dir.createReader();
+  const entries: FileSystemEntry[] = [];
+  for (;;) {
+    const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+    if (batch.length === 0) break;
+    entries.push(...batch);
+  }
+  const jars = entries.filter((e): e is FileSystemFileEntry => e.isFile && isModJarName(e.name));
+  return Promise.all(jars.map((e) => new Promise<File>((resolve, reject) => e.file(resolve, reject))));
+}
+
 export async function folderFromDrop(dt: DataTransfer): Promise<FolderAccess | null> {
   // DataTransfer items become unusable once the event handler returns, so
   // capture everything synchronously before the first await.
-  const handlePromise = dt.items[0]?.getAsFileSystemHandle?.();
+  const item = dt.items[0];
+  const handlePromise = item?.getAsFileSystemHandle?.();
+  // Without handles (Firefox, Safari) a dropped directory is still readable as an entry, read-only.
+  const entry = handlePromise ? null : (item?.webkitGetAsEntry?.() ?? null);
   const files = Array.from(dt.files);
 
   const handle = await handlePromise;
   if (handle && handle.kind === 'directory') {
     return createFsAccessFolder(handle as FileSystemDirectoryHandle);
+  }
+  if (entry?.isDirectory) {
+    const jars = await jarsInDirectory(entry as FileSystemDirectoryEntry);
+    return jars.length > 0 ? createFallbackFolder(jars, entry.name) : null;
   }
   const jars = files.filter((f) => isModJarName(f.name));
   if (jars.length === 0) return null;

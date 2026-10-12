@@ -1,4 +1,5 @@
 import { useState, type DragEvent } from 'react';
+import { canDropFolders } from '../files/index.ts';
 import { useModsync } from '../state/controller.tsx';
 import buttons from './buttons.module.css';
 import styles from './Idle.module.css';
@@ -55,7 +56,7 @@ function DropZone() {
 
   return (
     <div className={styles.drop} data-over={over || undefined} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
-      <span className={styles.mono}>Drop your mods folder here</span>
+      <span className={styles.mono}>{canDropFolders() ? 'Drop your mods folder here' : 'Drop your .jar files here'}</span>
     </div>
   );
 }
