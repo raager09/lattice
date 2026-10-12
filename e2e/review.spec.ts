@@ -83,8 +83,16 @@ test('beta builds get a badge and duplicates can pick one to keep', async ({ pag
   await expect(dupes).toHaveCount(2);
   await expect(dupes.getByText('Duplicate', { exact: true })).toHaveCount(2);
   await expect(page.getByTestId('disable-note')).toHaveCount(0);
-  await dupes.first().getByRole('button', { name: 'Keep This One' }).click();
+  const first = page.locator('[data-row]').filter({ hasText: 'modmenu-11.0.2.jar' });
+  const second = page.locator('[data-row]').filter({ hasText: 'modmenu-11.0.2 (1).jar' });
+  await expect(first).toHaveCount(1);
+  await expect(second).toHaveCount(1);
+  await second.getByRole('button', { name: 'Keep modmenu-11.0.2 (1).jar' }).click();
   await expect(page.getByTestId('disable-note')).toHaveText('1 mod will be disabled');
+  await expect(second.getByRole('button', { name: /^Keep / })).toHaveAttribute('aria-pressed', 'true');
+  await expect(first.getByRole('button', { name: /^Keep / })).toHaveAttribute('aria-pressed', 'false');
+  await expect(first).toContainText('Will be disabled');
+  await expect(second).not.toContainText('Will be disabled');
 });
 
 test('a long name truncates and nothing overflows at 375 px', async ({ page }) => {
