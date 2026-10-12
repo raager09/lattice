@@ -1,0 +1,395 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import type { RelPath } from '../files/index.ts';
+import type { BuildRef, ScannedJar, SourceId } from '../sources/types.ts';
+import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
+import { BACKUP_DIR, findLatestBackup, restoreLatest } from './backup.ts';
+import {
+  downloadUrlFor,
+  downloadVerified,
+  runUpdate,
+  UpdateFailure,
+  type ModProgress,
+  type UpdatePlan,
+} from './updater.ts';
+
+const from = { minecraft: '1.21.1', loader: 'fabric' } as const;
+const to = { minecraft: '1.21.4', loader: 'fabric' } as const;
+const now = new Date('2026-10-11T21:04:33.120Z');
+const BACKUP = `${BACKUP_DIR}/2026-10-11T21-04-33`;
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+
+const jar = (fileName: string): ScannedJar => ({
+  id: fileName, fileName, size: 0, sha1: '', cfFingerprint: 0, meta: null,
+});
+
+function build(fileName: string, body: string, over: Partial<BuildRef> = {}): BuildRef {
+  const source: SourceId = over.source ?? 'modrinth';
+  const bytes = enc(body);
+  const algo = source === 'modrinth' ? 'sha512' : 'sha1';
+  return {
+    source, id: fileName, versionNumber: '1', fileName,
+    downloadUrl:
+      source === 'modrinth' ? `https://cdn.modrinth.com/data/x/${fileName}` : '/api/cf/download?fileId=1',
+    size: bytes.length,
+    hash: { algo, value: createHash(algo).update(bytes).digest('hex') },
+    gameVersions: ['1.21.4'], releaseType: 'release', published: '2026-10-01T00:00:00Z',
+    changelogUrl: '', requires: [],
+    ...over,
+  };
+}
+
+/** Serves every build's body at its download URL; anything else is a 404. */
+function stubFetch(served: Record<string, string>): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const body = served[String(input)];
+    return body === undefined ? new Response('nope', { status: 404 }) : new Response(enc(body));
+  }) as typeof fetch;
+}
+
+function serve(...builds: [BuildRef, string][]) {
+  return stubFetch(Object.fromEntries(builds.map(([b, body]) => [b.downloadUrl!, body])));
+}
+
+const topJars = (snap: Record<string, Uint8Array>) =>
+  Object.keys(snap).filter((k) => !k.includes('/') && k.endsWith('.jar')).sort();
+
+const pathIs = (path: RelPath, key: string) => path.join('/') === key;
+
+describe('downloadUrlFor', () => {
+  const mr = (url: string | null) => build('a.jar', 'x', { downloadUrl: url });
+  const cf = (url: string | null) => build('a.jar', 'x', { source: 'curseforge', downloadUrl: url });
+
+  it('accepts the Modrinth CDN and the CurseForge relay', () => {
+    expect(downloadUrlFor(mr('https://cdn.modrinth.com/data/x/a.jar'))).toBe(
+      'https://cdn.modrinth.com/data/x/a.jar',
+    );
+    expect(downloadUrlFor(cf('/api/cf/download?fileId=123'))).toBe('/api/cf/download?fileId=123');
+  });
+
+  it.each([
+    'http://cdn.modrinth.com/data/x/a.jar',
+    'https://evil.com/a.jar',
+    'https://cdn.modrinth.com.evil.com/a.jar',
+    'not a url',
+    '/api/cf/download?fileId=123',
+  ])('rejects Modrinth URL %s', (url) => {
+    expect(() => downloadUrlFor(mr(url))).toThrow(UpdateFailure);
+  });
+
+  it.each([
+    '/api/cf/download?fileId=1&x=2',
+    '/api/cf/download?fileId=0',
+    'https://cdn.modrinth.com/data/x/a.jar',
+    '//evil.com/api/cf/download?fileId=1',
+  ])('rejects CurseForge URL %s', (url) => {
+    expect(() => downloadUrlFor(cf(url))).toThrow(UpdateFailure);
+  });
+
+  it('rejects a null downloadUrl', () => {
+    expect(() => downloadUrlFor(mr(null))).toThrow(UpdateFailure);
+    expect(() => downloadUrlFor(cf(null))).toThrow(UpdateFailure);
+  });
+});
+
+describe('downloadVerified', () => {
+  const errorOf = async (p: Promise<unknown>) => {
+    const err = await p.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UpdateFailure);
+    return (err as UpdateFailure).error;
+  };
+
+  it('returns the bytes when size and SHA-512 match (Modrinth)', async () => {
+    const b = build('a.jar', 'hello');
+    const blob = await downloadVerified(b, serve([b, 'hello']));
+    expect(dec(new Uint8Array(await blob.arrayBuffer()))).toBe('hello');
+  });
+
+  it('verifies CurseForge downloads with SHA-1', async () => {
+    const b = build('a.jar', 'hello', { source: 'curseforge' });
+    const blob = await downloadVerified(b, serve([b, 'hello']));
+    expect(blob.size).toBe(5);
+  });
+
+  it('maps size and hash mismatches to hash_mismatch', async () => {
+    const b = build('a.jar', 'hello');
+    expect(await errorOf(downloadVerified(b, serve([b, 'hello!'])))).toBe('hash_mismatch');
+    const wrongSize = build('a.jar', 'hello', { size: 6 });
+    expect(await errorOf(downloadVerified(wrongSize, serve([wrongSize, 'hello'])))).toBe('hash_mismatch');
+    expect(await errorOf(downloadVerified(b, serve([b, 'jello'])))).toBe('hash_mismatch');
+  });
+
+  it('rejects a hash algorithm that does not belong to the source', async () => {
+    const b = build('a.jar', 'hello', {
+      hash: { algo: 'sha1', value: createHash('sha1').update('hello').digest('hex') },
+    });
+    expect(await errorOf(downloadVerified(b, serve([b, 'hello'])))).toBe('hash_mismatch');
+  });
+
+  it('maps HTTP errors, network errors and bad URLs to download_failed', async () => {
+    const b = build('a.jar', 'hello');
+    expect(await errorOf(downloadVerified(b, stubFetch({})))).toBe('download_failed');
+    const offline = (async () => { throw new TypeError('Failed to fetch'); }) as typeof fetch;
+    expect(await errorOf(downloadVerified(b, offline))).toBe('download_failed');
+    const evil = build('a.jar', 'hello', { downloadUrl: 'https://evil.com/a.jar' });
+    expect(await errorOf(downloadVerified(evil, serve([evil, 'hello'])))).toBe('download_failed');
+  });
+});
+
+describe('runUpdate', () => {
+  it('swaps three jars, disables one, and backs everything up', async () => {
+    const folder = createMemoryFolder({
+      'a-1.jar': 'A1', 'b-1.jar': 'B1', 'c-1.jar': 'C1', 'd-1.jar': 'D1', 'keep.jar': 'K',
+    });
+    const a = build('a-2.jar', 'A2');
+    const b = build('b-2.jar', 'B2', { source: 'curseforge', downloadUrl: '/api/cf/download?fileId=7' });
+    const c = build('c-1.jar', 'C2'); // same file name: overwritten in place
+    const plan: UpdatePlan = {
+      from, to,
+      updates: [
+        { jar: jar('a-1.jar'), build: a },
+        { jar: jar('b-1.jar'), build: b },
+        { jar: jar('c-1.jar'), build: c },
+      ],
+      disable: [jar('d-1.jar')],
+    };
+    const events: ModProgress[] = [];
+    const result = await runUpdate(plan, {
+      folder, fetch: serve([a, 'A2'], [b, 'B2'], [c, 'C2']), now: () => now,
+      onProgress: (p) => events.push(p),
+    });
+
+    expect(result.failed).toEqual([]);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['a-2.jar', 'b-2.jar', 'c-1.jar', 'keep.jar']);
+    expect(dec(snap['a-2.jar'])).toBe('A2');
+    expect(dec(snap['b-2.jar'])).toBe('B2');
+    expect(dec(snap['c-1.jar'])).toBe('C2');
+    expect(dec(snap[`${BACKUP}/a-1.jar`])).toBe('A1');
+    expect(dec(snap[`${BACKUP}/b-1.jar`])).toBe('B1');
+    expect(dec(snap[`${BACKUP}/c-1.jar`])).toBe('C1');
+    expect(dec(snap[`${BACKUP}/d-1.jar`])).toBe('D1');
+
+    const manifest = JSON.parse(dec(snap[`${BACKUP}/manifest.json`]));
+    expect(manifest.changes).toHaveLength(4);
+    expect(manifest.changes).toEqual(expect.arrayContaining([
+      { action: 'updated', old: 'a-1.jar', new: 'a-2.jar', source: 'modrinth' },
+      { action: 'updated', old: 'b-1.jar', new: 'b-2.jar', source: 'curseforge' },
+      { action: 'updated', old: 'c-1.jar', new: 'c-1.jar', source: 'modrinth' },
+      { action: 'disabled', old: 'd-1.jar', new: null, source: null },
+    ]));
+    expect(result.changes).toEqual(expect.arrayContaining(manifest.changes));
+    expect(result.changes).toHaveLength(4);
+    expect(result.session?.dir).toEqual([BACKUP_DIR, '2026-10-11T21-04-33']);
+
+    for (const id of ['a-1.jar', 'b-1.jar', 'c-1.jar']) {
+      expect(events.filter((e) => e.jarId === id).map((e) => e.state)).toEqual(['downloading', 'done']);
+    }
+    expect(events.filter((e) => e.jarId === 'd-1.jar').map((e) => e.state)).toEqual(['done']);
+  });
+
+  it.each([
+    ['size', { size: 3 }, 'B2'], // declared size is wrong, hash of the bytes is right
+    ['hash', {}, 'X2'],
+  ])('fails only the row with a %s mismatch', async (_, over: Partial<BuildRef>, served) => {
+    const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'b-1.jar': 'B1', 'c-1.jar': 'C1' });
+    const a = build('a-2.jar', 'A2');
+    const b = build('b-2.jar', 'B2', over);
+    const c = build('c-2.jar', 'C2');
+    const events: ModProgress[] = [];
+    const result = await runUpdate(
+      {
+        from, to, disable: [],
+        updates: [
+          { jar: jar('a-1.jar'), build: a },
+          { jar: jar('b-1.jar'), build: b },
+          { jar: jar('c-1.jar'), build: c },
+        ],
+      },
+      { folder, fetch: serve([a, 'A2'], [b, served], [c, 'C2']), now: () => now, onProgress: (p) => events.push(p) },
+    );
+    expect(result.failed).toEqual([{ jarId: 'b-1.jar', error: 'hash_mismatch' }]);
+    expect(events.filter((e) => e.jarId === 'b-1.jar')).toEqual([
+      { jarId: 'b-1.jar', state: 'downloading' },
+      { jarId: 'b-1.jar', state: 'failed', error: 'hash_mismatch' },
+    ]);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['a-2.jar', 'b-1.jar', 'c-2.jar']);
+    expect(dec(snap['b-1.jar'])).toBe('B1');
+    expect(snap[`${BACKUP}/b-1.jar`]).toBeUndefined();
+    expect(result.changes.map((c) => c.old).sort()).toEqual(['a-1.jar', 'c-1.jar']);
+  });
+
+  describe('fault injection (spec §8)', () => {
+    const original = { 'old.jar': 'OLD', 'other.jar': 'O' };
+    const steps: [string, (op: string, path: RelPath) => boolean, boolean, string][] = [
+      ['1: download throws', () => false, true, 'download_failed'],
+      ['2: backup write fails', (op, p) => op === 'write' && p[0] === BACKUP_DIR, false, 'write_failed'],
+      ['3: new-jar write fails', (op, p) => op === 'write' && pathIs(p, 'new.jar'), false, 'write_failed'],
+      ['4: old-jar remove fails', (op, p) => op === 'remove' && pathIs(p, 'old.jar'), false, 'write_failed'],
+    ];
+
+    it.each(steps)('step %s: the old jar survives and restore works', async (_, failOn, fetchThrows, error) => {
+      const folder = createMemoryFolder(original, { failOn });
+      const b = build('new.jar', 'NEW');
+      const fetchImpl = fetchThrows
+        ? ((async () => { throw new TypeError('Failed to fetch'); }) as typeof fetch)
+        : serve([b, 'NEW']);
+      const result = await runUpdate(
+        { from, to, updates: [{ jar: jar('old.jar'), build: b }], disable: [] },
+        { folder, fetch: fetchImpl, now: () => now },
+      );
+      expect(result.failed).toEqual([{ jarId: 'old.jar', error }]);
+
+      const snap = folder.snapshot();
+      const survivor = snap['old.jar'] ?? snap[`${BACKUP}/old.jar`];
+      expect(dec(survivor)).toBe('OLD');
+
+      // Restore with a healthy folder over the same bytes.
+      const healthy = createMemoryFolder(snap);
+      await restoreLatest(healthy);
+      const after = healthy.snapshot();
+      expect(topJars(after)).toEqual(['old.jar', 'other.jar']);
+      expect(dec(after['old.jar'])).toBe('OLD');
+    });
+  });
+
+  it('records every mod that reached step 2 when a later write fails (Review Focus 4)', async () => {
+    const folder = createMemoryFolder(
+      { 'a-1.jar': 'A1', 'b-1.jar': 'B1', 'c-1.jar': 'C1' },
+      { failOn: (op, p) => op === 'write' && pathIs(p, 'c-2.jar') },
+    );
+    const builds = ['a', 'b', 'c'].map((x) => build(`${x}-2.jar`, `${x.toUpperCase()}2`));
+    const result = await runUpdate(
+      {
+        from, to, disable: [],
+        updates: builds.map((b, i) => ({ jar: jar(`${'abc'[i]}-1.jar`), build: b })),
+      },
+      { folder, fetch: serve(...builds.map((b, i) => [b, `${'ABC'[i]}2`] as [BuildRef, string])), now: () => now },
+    );
+    expect(result.failed).toEqual([{ jarId: 'c-1.jar', error: 'write_failed' }]);
+
+    const latest = await findLatestBackup(folder);
+    expect(latest?.manifest.changes.map((c) => c.old).sort()).toEqual(['a-1.jar', 'b-1.jar', 'c-1.jar']);
+    expect(result.changes.map((c) => c.old).sort()).toEqual(['a-1.jar', 'b-1.jar', 'c-1.jar']);
+
+    await restoreLatest(folder);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['a-1.jar', 'b-1.jar', 'c-1.jar']);
+    expect(['a-1.jar', 'b-1.jar', 'c-1.jar'].map((k) => dec(snap[k]))).toEqual(['A1', 'B1', 'C1']);
+  });
+
+  it.each([
+    ['an exact match', 'b-1.jar'],
+    ['a case-insensitive match', 'B-1.JAR'],
+  ])('fails with name_conflict when the new name is %s for another jar (Review Focus 5)', async (_, name) => {
+    const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'b-1.jar': 'B1' });
+    const before = folder.snapshot();
+    const b = build(name, 'A2');
+    let fetched = 0;
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('a-1.jar'), build: b }], disable: [] },
+      { folder, fetch: (async (...args: Parameters<typeof fetch>) => { fetched++; return serve([b, 'A2'])(...args); }) as typeof fetch, now: () => now },
+    );
+    expect(result.failed).toEqual([{ jarId: 'a-1.jar', error: 'name_conflict' }]);
+    expect(fetched).toBe(0);
+    expect(folder.snapshot()).toEqual(before);
+  });
+
+  it('fails the second of two updates that want the same new name', async () => {
+    const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'a-old.jar': 'A0' });
+    const b1 = build('a-2.jar', 'A2');
+    const result = await runUpdate(
+      {
+        from, to, disable: [],
+        updates: [{ jar: jar('a-1.jar'), build: b1 }, { jar: jar('a-old.jar'), build: b1 }],
+      },
+      { folder, fetch: serve([b1, 'A2']), now: () => now },
+    );
+    expect(result.failed).toEqual([{ jarId: 'a-old.jar', error: 'name_conflict' }]);
+    expect(dec(folder.snapshot()['a-old.jar'])).toBe('A0');
+  });
+
+  it('writes a case-only rename without removing the old name', async () => {
+    const folder = createMemoryFolder({ 'mod.jar': 'M1' });
+    const removed: string[] = [];
+    const watched = { ...folder, remove: async (p: RelPath) => { removed.push(p.join('/')); return folder.remove(p); } };
+    const b = build('Mod.jar', 'M2');
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('mod.jar'), build: b }], disable: [] },
+      { folder: watched, fetch: serve([b, 'M2']), now: () => now },
+    );
+    expect(result.failed).toEqual([]);
+    expect(removed).toEqual([]);
+    expect(dec(folder.snapshot()[`${BACKUP}/mod.jar`])).toBe('M1');
+  });
+
+  it('runs at most 6 downloads at once by default', async () => {
+    const files: Record<string, string> = {};
+    const updates = Array.from({ length: 10 }, (_, i) => {
+      files[`m${i}-1.jar`] = 'old';
+      return { jar: jar(`m${i}-1.jar`), build: build(`m${i}-2.jar`, 'new') };
+    });
+    let inFlight = 0;
+    let max = 0;
+    const slowFetch = (async () => {
+      inFlight++;
+      max = Math.max(max, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return new Response(enc('new'));
+    }) as typeof fetch;
+    const result = await runUpdate(
+      { from, to, updates, disable: [] },
+      { folder: createMemoryFolder(files), fetch: slowFetch, now: () => now },
+    );
+    expect(result.failed).toEqual([]);
+    expect(max).toBe(6);
+  });
+
+  it('appends to the same backup folder when given a previous session (Retry)', async () => {
+    const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'b-1.jar': 'B1' });
+    const a = build('a-2.jar', 'A2');
+    const b = build('b-2.jar', 'B2');
+    const first = await runUpdate(
+      {
+        from, to, disable: [],
+        updates: [{ jar: jar('a-1.jar'), build: a }, { jar: jar('b-1.jar'), build: b }],
+      },
+      { folder, fetch: serve([a, 'A2']), now: () => now },
+    );
+    expect(first.failed).toEqual([{ jarId: 'b-1.jar', error: 'download_failed' }]);
+
+    const retry = await runUpdate(
+      { from, to, disable: [], updates: [{ jar: jar('b-1.jar'), build: b }] },
+      { folder, fetch: serve([b, 'B2']), now: () => new Date('2026-10-11T22:00:00Z') },
+      first.session!,
+    );
+    expect(retry.failed).toEqual([]);
+    expect(retry.session).toBe(first.session);
+    expect(retry.changes).toEqual([{ action: 'updated', old: 'b-1.jar', new: 'b-2.jar', source: 'modrinth' }]);
+
+    const snap = folder.snapshot();
+    expect(Object.keys(snap).filter((k) => k.startsWith(BACKUP_DIR + '/') && k.endsWith('manifest.json')))
+      .toEqual([`${BACKUP}/manifest.json`]);
+    const manifest = JSON.parse(dec(snap[`${BACKUP}/manifest.json`]));
+    expect(manifest.changes.map((c: { old: string }) => c.old)).toEqual(['a-1.jar', 'b-1.jar']);
+    expect(topJars(snap)).toEqual(['a-2.jar', 'b-2.jar']);
+  });
+
+  it('reports disable failures as write_failed', async () => {
+    const folder = createMemoryFolder(
+      { 'd.jar': 'D' },
+      { failOn: (op, p) => op === 'remove' && pathIs(p, 'd.jar') },
+    );
+    const events: ModProgress[] = [];
+    const result = await runUpdate(
+      { from, to, updates: [], disable: [jar('d.jar')] },
+      { folder, now: () => now, onProgress: (p) => events.push(p) },
+    );
+    expect(result.failed).toEqual([{ jarId: 'd.jar', error: 'write_failed' }]);
+    expect(events).toEqual([{ jarId: 'd.jar', state: 'failed', error: 'write_failed' }]);
+    expect(dec(folder.snapshot()['d.jar'])).toBe('D');
+  });
+});
