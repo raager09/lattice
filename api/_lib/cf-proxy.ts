@@ -130,12 +130,17 @@ export async function postUpstream(env: ConfiguredEnv, path: string, body: unkno
       signal,
     });
     const text = await res.text();
-    if (text.includes(env.apiKey)) return { status: res.status, parsed: false, json: undefined };
+    const withheld = { status: res.status, parsed: false, json: undefined };
+    if (text.includes(env.apiKey)) return withheld;
+    let json: unknown;
     try {
-      return { status: res.status, parsed: true, json: JSON.parse(text) as unknown };
+      json = JSON.parse(text);
     } catch {
-      return { status: res.status, parsed: false, json: undefined };
+      return withheld;
     }
+    // JSON escapes (`\u0024`, `\/`) can hide the key from the raw text; check what would be sent.
+    if (JSON.stringify(json).includes(env.apiKey)) return withheld;
+    return { status: res.status, parsed: true, json };
   });
 }
 
