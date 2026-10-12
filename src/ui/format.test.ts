@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameVersion } from '../sources/types.ts';
 import type { ManifestChange } from '../update/backup.ts';
 import type { UpdateResult } from '../update/updater.ts';
-import { doneSummary, formatCount, loaderLabel, updateLabel, versionOptions } from './format.ts';
+import { doneSummary, formatCount, loaderLabel, planLabel, updateLabel, versionOptions } from './format.ts';
 
 const v = (version: string, type: GameVersion['type']): GameVersion => ({ version, type, date: '2024-01-01T00:00:00Z', major: false });
 const versions = [v('1.21.4', 'release'), v('24w46a', 'snapshot'), v('1.21.1', 'release'), v('1.20.1', 'release')];
@@ -59,5 +59,19 @@ describe('doneSummary', () => {
   it('formats counts', () => {
     const r: UpdateResult = { session: null, changes: Array.from({ length: 1234 }, (_, i) => updated(String(i))), failed: [] };
     expect(doneSummary(r)).toBe(`${new Intl.NumberFormat().format(1234)} updated · 0 disabled`);
+  });
+});
+
+describe('planLabel', () => {
+  it('names the updates when there are any', () => {
+    expect(planLabel(1, 0)).toBe('Update 1 Mod');
+    expect(planLabel(3, 1)).toBe('Update 3 Mods');
+  });
+  it('names the disables when nothing is updated', () => {
+    expect(planLabel(0, 1)).toBe('Disable 1 Mod');
+    expect(planLabel(0, 4)).toBe('Disable 4 Mods');
+  });
+  it('says there is nothing to do for an empty plan', () => {
+    expect(planLabel(0, 0)).toBe('Nothing to Update');
   });
 });

@@ -2,7 +2,7 @@ import { useModsync } from '../state/controller.tsx';
 import { isMigration, selectUpdatePlan } from '../state/store.ts';
 import { BACKUP_DIR } from '../update/backup.ts';
 import buttons from './buttons.module.css';
-import { updateLabel } from './format.ts';
+import { planLabel } from './format.ts';
 import styles from './UpdateBar.module.css';
 
 /** The review footer: where backups go, the migration option, Restore and the primary Update button. */
@@ -38,7 +38,7 @@ export function UpdateBar() {
           <button type="button" className={buttons.secondary} onClick={actions.restore}>Restore Previous Versions</button>
         )}
         <button type="button" className={buttons.primary} disabled={updating || empty} onClick={actions.update}>
-          {updating ? 'Updating…' : updateLabel(plan.updates.length)}
+          {updating ? 'Updating…' : planLabel(plan.updates.length, plan.disable.length)}
         </button>
       </div>
     </div>
