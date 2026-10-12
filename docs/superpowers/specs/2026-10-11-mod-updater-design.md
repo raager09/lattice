@@ -193,7 +193,7 @@ For each jar:
    - `Content-Type: application/java-archive`.
    - `Content-Disposition: attachment` with a sanitized filename.
    - `X-Content-Type-Options: nosniff`.
-   - `Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable`. CurseForge file IDs are immutable, so Vercel's CDN may serve repeat downloads without coming back to the function.
+   - `Cache-Control: public, max-age=31536000, s-maxage=86400, immutable` only when the upstream Content-Length is known, otherwise `no-store`. File IDs are immutable, but an author's withdrawal must stop the relay within a day, and a body of unknown length isn't cached.
 6. The browser still verifies the SHA-1 (§3.6), so a tampered or truncated stream is never written.
 
 **Abuse and cost controls.**
