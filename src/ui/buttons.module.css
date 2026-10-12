@@ -1,0 +1,28 @@
+/* Shared button styles (visual-hybrid mockup): grass-green primary, outlined secondary. */
+.button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 7px 13px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.primary {
+  composes: button;
+  background: var(--grass);
+  color: #0b1a06;
+}
+
+.primary:hover { filter: brightness(1.08); }
+
+.secondary {
+  composes: button;
+  background: transparent;
+  color: var(--fg-2);
+  border-color: var(--line-2);
+}
+
+.secondary:hover { color: var(--fg); border-color: var(--stone); }
