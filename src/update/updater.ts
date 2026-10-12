@@ -1,5 +1,5 @@
 import { isSafeJarName, type FolderAccess } from '../files/index.ts';
-import { fetchWithRetry } from '../net/http.ts';
+import { fetchWithRetry, untilAborted } from '../net/http.ts';
 import type { BuildRef, Env, JarId, ScannedJar } from '../sources/types.ts';
 import { openBackup, type BackupSession, type ManifestChange } from './backup.ts';
 
@@ -39,6 +39,7 @@ export interface UpdaterDeps {
   now?: () => Date;
   onProgress?: (p: ModProgress) => void;
   concurrency?: number;
+  timeouts?: DownloadTimeouts;
 }
 
 export const DEFAULT_CONCURRENCY = 6;
@@ -82,23 +83,88 @@ function toHex(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Per download attempt: jars can be tens of MB on a slow connection. */
-export const DOWNLOAD_TIMEOUT_MS = 120_000;
+/**
+ * Downloads time out when they stall, never for being slow: six jars share the connection and a
+ * big one can take minutes, so there is no cap on the total time while bytes keep arriving.
+ */
+export const DOWNLOAD_HEADERS_TIMEOUT_MS = 30_000; // per attempt, from request start to response headers
+export const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000; // longest gap between body chunks
+
+export interface DownloadTimeouts {
+  headersTimeoutMs?: number;
+  idleTimeoutMs?: number;
+}
+
+/** Reads the whole body, calling `onData` before the first read and after every chunk. */
+async function readBody(res: Response, signal: AbortSignal, onData: () => void): Promise<Uint8Array<ArrayBuffer>> {
+  onData();
+  if (!res.body) return new Uint8Array(await untilAborted(res.arrayBuffer(), signal));
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await untilAborted(reader.read(), signal);
+      if (done) break;
+      chunks.push(value);
+      length += value.byteLength;
+      onData();
+    }
+  } catch (err) {
+    reader.cancel(err).catch(() => undefined); // a stream the abort did not reach
+    throw err;
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
 
 /** Downloads into memory and checks size and hash. Nothing touches the folder. */
 export async function downloadVerified(
   build: BuildRef,
   fetchImpl?: typeof fetch,
-  timeoutMs = DOWNLOAD_TIMEOUT_MS,
+  timeouts: DownloadTimeouts = {},
 ): Promise<Blob> {
   const url = downloadUrlFor(build);
+  const { headersTimeoutMs = DOWNLOAD_HEADERS_TIMEOUT_MS, idleTimeoutMs = DOWNLOAD_IDLE_TIMEOUT_MS } = timeouts;
 
-  let bytes: ArrayBuffer;
+  // One controller for the whole download; a stall timer aborts it, which cancels the fetch.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stallAfter = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => controller.abort(new DOMException(`${build.fileName}: no data for ${ms} ms`, 'TimeoutError')),
+      ms,
+    );
+  };
+  // The headers timer runs per attempt, so a 429 Retry-After wait never counts against it.
+  const timedFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    stallAfter(headersTimeoutMs);
+    try {
+      return await (fetchImpl ?? globalThis.fetch)(input, init);
+    } finally {
+      clearTimeout(timer);
+    }
+  }) as typeof fetch;
+
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
-    const res = await fetchWithRetry(url, undefined, { fetch: fetchImpl, timeoutMs });
-    bytes = await res.arrayBuffer();
+    const res = await fetchWithRetry(
+      url,
+      { signal: controller.signal },
+      { fetch: timedFetch, timeoutMs: null },
+    );
+    bytes = await readBody(res, controller.signal, () => stallAfter(idleTimeoutMs));
   } catch (err) {
+    controller.abort();
     throw new UpdateFailure('download_failed', `Download of ${build.fileName} failed`, { cause: err });
+  } finally {
+    clearTimeout(timer);
   }
 
   if (bytes.byteLength !== build.size) {
@@ -234,7 +300,7 @@ export async function runUpdate(
     onProgress?.({ jarId: update.jar.id, state: 'downloading' });
     let blob: Blob;
     try {
-      blob = await downloadVerified(update.build, deps.fetch);
+      blob = await downloadVerified(update.build, deps.fetch, deps.timeouts);
     } catch (err) {
       fail(update.jar.id, err instanceof UpdateFailure ? err.error : 'download_failed');
       return;

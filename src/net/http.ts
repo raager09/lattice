@@ -13,8 +13,11 @@ export interface RetryOpts {
   retries?: number;
   sleep?: (ms: number) => Promise<void>;
   fetch?: typeof fetch;
-  /** Per attempt, including reading the body; rejects with a `TimeoutError` DOMException. */
-  timeoutMs?: number;
+  /**
+   * Per attempt, including reading the body; rejects with a `TimeoutError` DOMException.
+   * `null` turns it off, leaving the attempt to the caller's signal (downloads time out stalls themselves).
+   */
+  timeoutMs?: number | null;
 }
 
 /** Long enough for a slow API answer; a stalled lookup then fails instead of spinning forever. */
@@ -39,14 +42,15 @@ function retryDelay(res: Response, attempt: number): number {
 }
 
 /** The attempt's timeout, combined with the caller's signal where the browser can (AbortSignal.any). */
-function attemptSignal(timeoutMs: number, caller: AbortSignal | null | undefined): AbortSignal {
+function attemptSignal(timeoutMs: number | null, caller: AbortSignal | null | undefined): AbortSignal | undefined {
+  if (timeoutMs === null) return caller ?? undefined;
   const timeout = AbortSignal.timeout(timeoutMs);
   if (!caller) return timeout;
   return typeof AbortSignal.any === 'function' ? AbortSignal.any([caller, timeout]) : caller;
 }
 
 /** Settles with `promise`, or rejects with the signal's reason once it aborts, whichever comes first. */
-function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+export function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason);
     if (signal.aborted) onAbort();
@@ -64,8 +68,9 @@ export async function fetchWithRetry(
   const sleep = opts.sleep ?? defaultSleep;
   for (let attempt = 0; ; attempt++) {
     const doFetch = opts.fetch ?? globalThis.fetch;
-    const signal = attemptSignal(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, init?.signal);
-    const res = await untilAborted(doFetch(url, { ...init, signal }), signal);
+    const signal = attemptSignal(opts.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : opts.timeoutMs, init?.signal);
+    const pending = doFetch(url, { ...init, signal });
+    const res = await (signal ? untilAborted(pending, signal) : pending);
     if (res.ok) return res;
     if (res.status === 429 && attempt < retries) {
       await sleep(retryDelay(res, attempt));

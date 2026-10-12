@@ -100,6 +100,24 @@ describe('buildUpdatedZip', () => {
     expect(result.failed).toEqual([{ jarId: 'a-1.jar', error: 'download_failed' }]);
   });
 
+  it('keeps the old jar when the download stalls mid-body', async () => {
+    const b = build('a-2.jar', 'new');
+    const stalling = (async () =>
+      new Response(new ReadableStream<Uint8Array>({
+        start: (c) => c.enqueue(enc('n')),
+        pull: () => new Promise<void>(() => {}), // no more bytes, ever
+      }))) as typeof fetch;
+    const { zip, result } = await buildUpdatedZip(
+      { from, to, updates: [{ jar: jar('a-1.jar'), build: b }], disable: [] },
+      [file('a-1.jar', 'old')],
+      { fetch: stalling, now, timeouts: { idleTimeoutMs: 50 } },
+    );
+    expect(result.failed).toEqual([{ jarId: 'a-1.jar', error: 'download_failed' }]);
+    const entries = await unzip(zip);
+    expect(Object.keys(entries)).toEqual(['a-1.jar', 'CHANGES.txt']);
+    expect(dec(entries['a-1.jar']!)).toBe('old');
+  });
+
   it('rejects unsafe or colliding upstream names without downloading', async () => {
     const evil = build('../evil.jar', 'x');
     const clash = build('B.JAR', 'x');

@@ -6,6 +6,7 @@ import {
   downloadVerified,
   runPool,
   UpdateFailure,
+  type DownloadTimeouts,
   type ModProgress,
   type UpdateError,
   type UpdatePlan,
@@ -52,6 +53,7 @@ export interface FallbackDeps {
   fetch?: typeof fetch;
   onProgress?: (p: ModProgress) => void;
   now?: () => Date;
+  timeouts?: DownloadTimeouts;
 }
 
 /**
@@ -90,7 +92,7 @@ export async function buildUpdatedZip(
   await runPool(queue, DEFAULT_CONCURRENCY, async (update) => {
     onProgress?.({ jarId: update.jar.id, state: 'downloading' });
     try {
-      const blob = await downloadVerified(update.build, deps.fetch);
+      const blob = await downloadVerified(update.build, deps.fetch, deps.timeouts);
       downloaded.set(update, new Uint8Array(await blob.arrayBuffer()));
       onProgress?.({ jarId: update.jar.id, state: 'done' });
     } catch (err) {

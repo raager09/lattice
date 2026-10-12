@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RelPath } from '../files/index.ts';
 import type { BuildRef, ScannedJar, SourceId } from '../sources/types.ts';
 import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
 import { BACKUP_DIR, findLatestBackup, restoreLatest } from './backup.ts';
 import {
-  DOWNLOAD_TIMEOUT_MS,
+  DOWNLOAD_HEADERS_TIMEOUT_MS,
+  DOWNLOAD_IDLE_TIMEOUT_MS,
   downloadUrlFor,
   downloadVerified,
   runUpdate,
@@ -51,6 +52,36 @@ function stubFetch(served: Record<string, string>): typeof fetch {
 
 function serve(...builds: [BuildRef, string][]) {
   return stubFetch(Object.fromEntries(builds.map(([b, body]) => [b.downloadUrl!, body])));
+}
+
+/** Splits `body` into `n` roughly equal byte chunks. */
+function chunked(body: string, n: number): Uint8Array[] {
+  const bytes = enc(body);
+  const size = Math.ceil(bytes.length / n);
+  return Array.from({ length: Math.ceil(bytes.length / size) }, (_, i) => bytes.slice(i * size, (i + 1) * size));
+}
+
+/**
+ * Answers every request with a streamed body: `chunks`, `gapMs` apart. With `stallAfter`, the body
+ * stops after that many chunks and never ends (and ignores the abort, like a dead connection).
+ */
+function streamed(
+  chunks: Uint8Array[],
+  { gapMs = 0, stallAfter, seen }: { gapMs?: number; stallAfter?: number; seen?: (AbortSignal | null | undefined)[] } = {},
+): typeof fetch {
+  return (async (_: RequestInfo | URL, init?: RequestInit) => {
+    seen?.push(init?.signal);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent === stallAfter) return new Promise<void>(() => {});
+        if (sent > 0 && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+        if (sent === chunks.length) controller.close();
+        else controller.enqueue(chunks[sent++]);
+      },
+    });
+    return new Response(body);
+  }) as typeof fetch;
 }
 
 const topJars = (snap: Record<string, Uint8Array>) =>
@@ -137,11 +168,58 @@ describe('downloadVerified', () => {
     expect(await errorOf(downloadVerified(evil, serve([evil, 'hello'])))).toBe('download_failed');
   });
 
-  it('maps a stalled download to download_failed after the timeout', async () => {
+  it('allows 30 s for headers and 30 s between body chunks by default', () => {
+    expect(DOWNLOAD_HEADERS_TIMEOUT_MS).toBe(30_000);
+    expect(DOWNLOAD_IDLE_TIMEOUT_MS).toBe(30_000);
+  });
+
+  it('has no total cap: a slow download that keeps delivering bytes succeeds', async () => {
+    const body = 'slow but steady!'.repeat(10); // 10 chunks, 40 ms apart: ~400 ms in all
+    const b = build('a.jar', body);
+    const started = Date.now();
+    const blob = await downloadVerified(b, streamed(chunked(body, 10), { gapMs: 40 }), {
+      headersTimeoutMs: 100, idleTimeoutMs: 100,
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+    expect(dec(new Uint8Array(await blob.arrayBuffer()))).toBe(body);
+  });
+
+  it('fails promptly with download_failed when the headers never arrive', async () => {
     const b = build('a.jar', 'hello');
-    const stalled = (() => new Promise<Response>(() => {})) as typeof fetch;
-    expect(await errorOf(downloadVerified(b, stalled, 20))).toBe('download_failed');
-    expect(DOWNLOAD_TIMEOUT_MS).toBe(120_000);
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const never = ((_: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.signal);
+      return new Promise<Response>(() => {}); // ignores the abort, like a hung connection
+    }) as typeof fetch;
+    const started = Date.now();
+    expect(await errorOf(downloadVerified(b, never, { headersTimeoutMs: 50 }))).toBe('download_failed');
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(seen[0]?.aborted).toBe(true);
+  });
+
+  it('fails with download_failed and aborts the fetch when the body stalls', async () => {
+    const b = build('a.jar', 'hello');
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const fetchImpl = streamed([enc('he')], { stallAfter: 1, seen });
+    const started = Date.now();
+    expect(await errorOf(downloadVerified(b, fetchImpl, { idleTimeoutMs: 50 }))).toBe('download_failed');
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(seen[0]?.aborted).toBe(true);
+  });
+
+  it('leaves no timer running after success or failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const b = build('a.jar', 'hello');
+      await downloadVerified(b, streamed(chunked('hello', 2)));
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await errorOf(downloadVerified(b, stubFetch({})))).toBe('download_failed');
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await errorOf(downloadVerified(b, serve([b, 'jello'])))).toBe('hash_mismatch');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -227,6 +305,33 @@ describe('runUpdate', () => {
     expect(dec(snap['b-1.jar'])).toBe('B1');
     expect(snap[`${BACKUP}/b-1.jar`]).toBeUndefined();
     expect(result.changes.map((c) => c.old).sort()).toEqual(['a-1.jar', 'c-1.jar']);
+  });
+
+  it('fails only the row whose download stalls', async () => {
+    const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'b-1.jar': 'B1', 'c-1.jar': 'C1' });
+    const a = build('a-2.jar', 'A2');
+    const b = build('b-2.jar', 'B2');
+    const c = build('c-2.jar', 'C2');
+    const healthy = serve([a, 'A2'], [c, 'C2']);
+    const stalling = streamed([enc('B')], { stallAfter: 1 });
+    const fetchImpl = ((input: RequestInfo | URL, init?: RequestInit) =>
+      (String(input) === b.downloadUrl ? stalling : healthy)(input, init)) as typeof fetch;
+    const result = await runUpdate(
+      {
+        from, to, disable: [],
+        updates: [
+          { jar: jar('a-1.jar'), build: a },
+          { jar: jar('b-1.jar'), build: b },
+          { jar: jar('c-1.jar'), build: c },
+        ],
+      },
+      { folder, fetch: fetchImpl, now: () => now, timeouts: { idleTimeoutMs: 50 } },
+    );
+    expect(result.failed).toEqual([{ jarId: 'b-1.jar', error: 'download_failed' }]);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['a-2.jar', 'b-1.jar', 'c-2.jar']);
+    expect(dec(snap['b-1.jar'])).toBe('B1');
+    expect(snap[`${BACKUP}/b-1.jar`]).toBeUndefined();
   });
 
   describe('fault injection (spec §8)', () => {
