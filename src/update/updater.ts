@@ -1,4 +1,4 @@
-import type { FolderAccess } from '../files/index.ts';
+import { isSafeJarName, type FolderAccess } from '../files/index.ts';
 import { fetchWithRetry } from '../net/http.ts';
 import type { BuildRef, Env, JarId, ScannedJar } from '../sources/types.ts';
 import { openBackup, type BackupSession, type ManifestChange } from './backup.ts';
@@ -128,9 +128,9 @@ export async function runUpdate(
     return run;
   };
 
-  // Top-level file names, plus every name this run will write. Windows and macOS
-  // filesystems are case-insensitive, so names are compared case-insensitively.
-  const taken = (await folder.list([])).filter((e) => e.kind === 'file').map((e) => e.name);
+  // Every top-level entry (files and folders), plus every name this run will write.
+  // Windows and macOS filesystems are case-insensitive, so names are compared case-insensitively.
+  const taken = (await folder.list([])).map((e) => e.name);
   const conflicts = (next: string, old: string) =>
     taken.some((name) => name !== old && name.toLowerCase() === next.toLowerCase());
 
@@ -152,7 +152,10 @@ export async function runUpdate(
   const queue: UpdatePlan['updates'] = [];
   for (const update of plan.updates) {
     const next = update.build.fileName;
-    if (conflicts(next, update.jar.fileName)) fail(update.jar.id, 'name_conflict');
+    // Upstream names are untrusted: only a plain top-level jar name may be written.
+    if (!isSafeJarName(next) || conflicts(next, update.jar.fileName)) {
+      fail(update.jar.id, 'name_conflict');
+    }
     else {
       taken.push(next);
       queue.push(update);
@@ -164,17 +167,35 @@ export async function runUpdate(
       const old = jar.fileName;
       const next = build.fileName;
       const change: ManifestChange = { action: 'updated', old, new: next, source: build.source };
+      const renamed = next.toLowerCase() !== old.toLowerCase();
+      let writing = false;
       try {
         await backup.backupFile(old);
         // Recorded before the new jar is written, so a crash mid-run is restorable.
         await backup.record(change);
         changes.push(change);
+        writing = true;
         await folder.write([next], blob);
-        // Names differing only by case are the same file on case-insensitive filesystems
-        // (Windows/macOS): removing the old name there would delete the new jar.
-        if (next.toLowerCase() !== old.toLowerCase()) await folder.remove([old]);
+        if (renamed) await folder.remove([old]);
+        else if (next !== old) {
+          // Case-only rename. On case-insensitive filesystems (Windows/macOS) old and next are
+          // the same file, and removing old would delete the new jar. Remove old only when the
+          // listing shows both as separate entries (a case-sensitive filesystem).
+          const names = (await folder.list([])).map((e) => e.name);
+          if (names.includes(old) && names.includes(next)) await folder.remove([old]);
+        }
         onProgress?.({ jarId: jar.id, state: 'done' });
       } catch {
+        // Step 3 or 4 failed: a partial or duplicate `next` beside `old` would make the game
+        // load the mod twice (or a broken jar) and make Retry hit name_conflict forever.
+        // Step 0 proved `next` was free, so removing it is safe; keep it if `old` is gone.
+        if (writing && renamed) {
+          try {
+            if (await folder.read([old])) await folder.remove([next]);
+          } catch {
+            // best effort: the change is recorded, so Restore still fixes the folder
+          }
+        }
         fail(jar.id, 'write_failed');
       }
     });

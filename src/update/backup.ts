@@ -1,4 +1,4 @@
-import type { FolderAccess, RelPath } from '../files/index.ts';
+import { isSafeJarName, type FolderAccess, type RelPath } from '../files/index.ts';
 import type { Env, SourceId } from '../sources/types.ts';
 
 export const BACKUP_DIR = '.modsync-backup';
@@ -113,7 +113,14 @@ export async function restoreLatest(folder: FolderAccess): Promise<{ restored: n
     // Buffer first: File reads are lazy, and nothing may be deleted until the
     // backup bytes are safely in memory.
     const bytes = new Blob([await copy.arrayBuffer()]);
-    if (change.action === 'updated' && change.new !== null && change.new !== change.old) {
+    // Never remove a `new` that isn't a plain top-level jar name: a manifest naming
+    // `.modsync-backup` (or a subfolder) would otherwise delete a whole directory tree.
+    if (
+      change.action === 'updated' &&
+      change.new !== null &&
+      change.new !== change.old &&
+      isSafeJarName(change.new)
+    ) {
       await folder.remove([change.new]);
     }
     await folder.write([change.old], bytes);
