@@ -137,13 +137,51 @@ describe('restoreLatest', () => {
     expect(await restoreLatest(folder)).toEqual({ restored: 0 });
   });
 
-  it('keeps the backup intact when a write fails, and can be retried', async () => {
-    const files = {
+  it('retries successfully after a failed write of old', async () => {
+    let fail = true;
+    const folder = createMemoryFolder(
+      {
+        'a2.jar': 'newbytes',
+        [`${dir}/a.jar`]: 'orig',
+        [`${dir}/manifest.json`]: mf([{ action: 'updated', old: 'a.jar', new: 'a2.jar', source: 'modrinth' }]),
+      },
+      { failOn: (op, p) => fail && op === 'write' && p[0] === 'a.jar' },
+    );
+    await expect(restoreLatest(folder)).rejects.toThrow('injected');
+    expect(folder.snapshot()['a2.jar']).toBeUndefined();
+    expect(folder.snapshot()[`${dir}/a.jar`]).toBeDefined();
+    expect(folder.snapshot()[`${dir}/manifest.json`]).toBeDefined();
+
+    fail = false;
+    expect(await restoreLatest(folder)).toEqual({ restored: 1 });
+    const snap = folder.snapshot();
+    expect(dec(snap['a.jar'])).toBe('orig');
+    expect(Object.keys(snap)).toEqual(['a.jar']);
+  });
+
+  it('deletes nothing when the backup copy is unreadable', async () => {
+    const inner = createMemoryFolder({
+      'a2.jar': 'newbytes',
       [`${dir}/a.jar`]: 'orig',
-      [`${dir}/manifest.json`]: mf([{ action: 'disabled', old: 'a.jar', new: null, source: null }]),
+      [`${dir}/manifest.json`]: mf([{ action: 'updated', old: 'a.jar', new: 'a2.jar', source: 'modrinth' }]),
+    });
+    const folder = {
+      ...inner,
+      async read(path: string[]) {
+        const f = await inner.read(path);
+        if (f && path[0] === BACKUP_DIR && path[path.length - 1] === 'a.jar') {
+          const broken = Object.create(f) as File;
+          Object.defineProperty(broken, 'arrayBuffer', { value: () => Promise.reject(new Error('unreadable')) });
+          Object.defineProperty(broken, 'stream', { value: () => { throw new Error('unreadable'); } });
+          return broken;
+        }
+        return f;
+      },
     };
-    const bad = createMemoryFolder(files, { failOn: (op, p) => op === 'write' && p[0] === 'a.jar' });
-    await expect(restoreLatest(bad)).rejects.toThrow('injected');
-    expect(bad.snapshot()[`${dir}/a.jar`]).toBeDefined();
+    await expect(restoreLatest(folder)).rejects.toThrow('unreadable');
+    const snap = inner.snapshot();
+    expect(dec(snap['a2.jar'])).toBe('newbytes');
+    expect(snap[`${dir}/a.jar`]).toBeDefined();
+    expect(snap[`${dir}/manifest.json`]).toBeDefined();
   });
 });
