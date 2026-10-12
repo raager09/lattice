@@ -1,0 +1,28 @@
+@import '@fontsource/geist/400.css';
+@import '@fontsource/geist/500.css';
+@import '@fontsource/geist/600.css';
+@import '@fontsource/geist-mono/400.css';
+@import '@fontsource/silkscreen/400.css';
+
+:root {
+  --bg:#0a0a0a; --bg-2:#111111; --line:#1f1f1f; --line-2:#2a2a2a;
+  --fg:#ededed; --fg-2:#a1a1a1; --fg-3:#6b6b6b;
+  --grass:#6fbf4a; --dirt:#8b5a2b; --amber:#e0a83a; --stone:#464646;
+  --ease-out: cubic-bezier(.22,1,.36,1);
+  --ease-pop: cubic-bezier(.34,1.36,.64,1);
+  --block-current:#555555;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Geist', system-ui;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+}
+
+:focus-visible { outline: 2px solid var(--grass); outline-offset: 2px; }
