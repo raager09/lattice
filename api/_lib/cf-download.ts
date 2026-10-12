@@ -165,8 +165,9 @@ export async function relayDownload(fileId: number, env: ProxyEnv): Promise<Resp
     'Content-Type': 'application/java-archive',
     'Content-Disposition': `attachment; filename="${sanitizeFileName(file.value.fileName)}"`,
     'X-Content-Type-Options': 'nosniff',
-    // CurseForge file IDs are immutable, so Vercel's CDN may serve repeats.
-    'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+    // CurseForge file IDs are immutable, so caches may serve repeats; the edge keeps them only a day so
+    // an author's withdrawal stops the relay soon. A body of unknown length could be cut short, so it isn't cached.
+    'Cache-Control': expected !== null ? 'public, max-age=31536000, s-maxage=86400, immutable' : 'no-store',
   };
   if (expected !== null) headers['Content-Length'] = String(expected);
   return new Response(upstream.body.pipeThrough(byteLimit(expected)), { status: 200, headers });

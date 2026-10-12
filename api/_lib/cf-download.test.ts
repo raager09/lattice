@@ -406,16 +406,17 @@ describe('successful relay', () => {
       'content-type': 'application/java-archive',
       'content-disposition': 'attachment; filename="My_Mod__v1__.._x.jar"',
       'x-content-type-options': 'nosniff',
-      'cache-control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+      'cache-control': 'public, max-age=31536000, s-maxage=86400, immutable',
       'content-length': String(JAR.byteLength),
     });
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(JAR);
   });
 
-  it('omits Content-Length when the CDN does not send one', async () => {
+  it('omits Content-Length and is not cached when the CDN does not send one', async () => {
     const { call } = setup({ cdn: [() => jar(new Blob([JAR]).stream(), {})] });
     const res = await call(download('?fileId=567'));
     expect(res.headers.get('content-length')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(JAR);
   });
 
@@ -423,6 +424,7 @@ describe('successful relay', () => {
     const { call } = setup({ cdn: [() => jar(JAR, { 'content-length': '4', 'content-encoding': 'gzip' })] });
     const res = await call(download('?fileId=567'));
     expect(res.headers.get('content-length')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(JAR);
   });
 
