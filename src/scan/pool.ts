@@ -16,6 +16,13 @@ function failed(file: File): ScannedJar {
   return { id: file.name, fileName: file.name, size: file.size, sha1: '', cfFingerprint: 0, meta: null };
 }
 
+let createWorker = (): Worker => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+
+/** Test seam: override how workers are created. Pass nothing to restore the default. */
+export function setWorkerFactory(f?: () => Worker): void {
+  createWorker = f ?? (() => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+}
+
 export function scanFiles(files: File[], cb: ScanCallbacks, signal: AbortSignal, size: number = poolSize(typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined)): Promise<ScannedJar[]> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -45,10 +52,12 @@ export function scanFiles(files: File[], cb: ScanCallbacks, signal: AbortSignal,
     }
 
     const count = Math.min(size, files.length);
+    let live = count;
     for (let i = 0; i < count; i++) {
-      const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      const worker = createWorker();
       workers.push(worker);
       let inflight = -1;
+      let dead = false;
 
       const complete = (idx: number, jar: ScannedJar) => {
         if (finished) return;
@@ -56,7 +65,24 @@ export function scanFiles(files: File[], cb: ScanCallbacks, signal: AbortSignal,
         inflight = -1;
         cb.onDone(jar);
         if (--remaining === 0) finish();
-        else dispatch();
+        else if (!dead) dispatch();
+      };
+      const kill = () => {
+        if (dead || finished) return;
+        dead = true;
+        worker.terminate();
+        if (inflight >= 0) complete(inflight, failed(files[inflight]));
+        if (finished || --live > 0) return;
+        // No live workers remain: fail everything not yet dispatched.
+        while (next < files.length) {
+          const file = files[next];
+          const idx = next++;
+          cb.onStart(file.name);
+          results[idx] = failed(file);
+          cb.onDone(results[idx]);
+          remaining--;
+        }
+        if (remaining === 0) finish();
       };
       const dispatch = () => {
         if (finished || next >= files.length) return;
@@ -72,8 +98,9 @@ export function scanFiles(files: File[], cb: ScanCallbacks, signal: AbortSignal,
       };
       worker.onerror = (e) => {
         e.preventDefault?.();
-        if (inflight >= 0) complete(inflight, failed(files[inflight]));
+        kill();
       };
+      worker.onmessageerror = kill;
       dispatch();
     }
   });
