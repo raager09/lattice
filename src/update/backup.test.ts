@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FolderAccess, RelPath } from '../files/index.ts';
 import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
 import {
   BACKUP_DIR,
@@ -12,6 +13,21 @@ const from = { minecraft: '1.20.1', loader: 'fabric' } as const;
 const to = { minecraft: '1.21.1', loader: 'fabric' } as const;
 const now = new Date('2026-10-11T21:04:33.120Z');
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+
+/** Resolves every path case-insensitively against what exists, like Windows and macOS. */
+function caseInsensitive(inner: ReturnType<typeof createMemoryFolder>): FolderAccess {
+  const resolve = (p: RelPath): RelPath => {
+    const key = p.join('/').toLowerCase();
+    const hit = Object.keys(inner.snapshot()).find((k) => k.toLowerCase() === key);
+    return hit ? hit.split('/') : p;
+  };
+  return {
+    ...inner,
+    read: (p) => inner.read(resolve(p)),
+    write: (p, d) => inner.write(resolve(p), d),
+    remove: (p) => inner.remove(resolve(p)),
+  };
+}
 
 describe('backupFolderName', () => {
   it('formats UTC without colons or millis', () => {
@@ -44,16 +60,35 @@ describe('openBackup', () => {
     });
   });
 
-  it('never overwrites a copy it already made, in any letter case', async () => {
+  it('never overwrites a copy it already made', async () => {
     const folder = createMemoryFolder({ 'a.jar': 'orig' });
     const s = openBackup(folder, from, to, now);
     await s.backupFile('a.jar');
     await folder.write(['a.jar'], new Blob(['changed']));
     await s.backupFile('a.jar');
-    await s.backupFile('A.JAR'); // the same file on a case-insensitive filesystem
-    const snap = folder.snapshot();
+    expect(dec(folder.snapshot()[`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`])).toBe('orig');
+  });
+
+  it('never overwrites a copy in another letter case on a case-insensitive filesystem', async () => {
+    const inner = createMemoryFolder({ 'a.jar': 'orig' });
+    const folder = caseInsensitive(inner);
+    const s = openBackup(folder, from, to, now);
+    await s.backupFile('a.jar');
+    await folder.write(['a.jar'], new Blob(['changed']));
+    await s.backupFile('A.JAR'); // the same file
+    const snap = inner.snapshot();
     expect(dec(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`])).toBe('orig');
     expect(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/A.JAR`]).toBeUndefined();
+  });
+
+  it('backs up both of two names that differ only in case on a case-sensitive filesystem', async () => {
+    const folder = createMemoryFolder({ 'A.jar': 'upper', 'a.jar': 'lower' });
+    const s = openBackup(folder, from, to, now);
+    await s.backupFile('A.jar');
+    await s.backupFile('a.jar');
+    const snap = folder.snapshot();
+    expect(dec(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/A.jar`])).toBe('upper');
+    expect(dec(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`])).toBe('lower');
   });
 
   it('keeps a backup copy that is already in the folder', async () => {
