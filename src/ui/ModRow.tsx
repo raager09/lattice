@@ -1,0 +1,99 @@
+import { useState, type CSSProperties } from 'react';
+import type { ResolvedMod, Status } from '../sources/types.ts';
+import styles from './ModRow.module.css';
+import { statusClass } from './wave.ts';
+
+const STATUS_LABEL: Record<Status, string> = { update: 'Update', current: 'Current', not_ported: 'Not ported', unknown: 'Unknown' };
+const SOURCE_LABEL = { modrinth: 'Modrinth', curseforge: 'CurseForge' } as const;
+const TILE_COLORS = [
+  ['#1e3a2a', '#6fbf4a'], ['#2a2140', '#c4b5fd'], ['#1f2937', '#93c5fd'], ['#3a2a14', '#fdba74'], ['#14283a', '#7dd3fc'],
+] as const;
+
+export function modName(m: ResolvedMod): string {
+  return m.project?.title ?? m.jar.meta?.displayName ?? m.jar.fileName;
+}
+
+export function isSelectable(m: ResolvedMod): boolean {
+  return m.status === 'update' && m.latest !== null && m.latest.downloadUrl !== null;
+}
+
+function Icon({ name, url }: { name: string; url: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (url !== null && !failed) {
+    return <img className={styles.ico} src={url} width={22} height={22} loading="lazy" alt="" onError={() => setFailed(true)} />;
+  }
+  const letter = name.trim().charAt(0).toUpperCase();
+  const [bg, fg] = TILE_COLORS[(letter.codePointAt(0) ?? 0) % TILE_COLORS.length];
+  return (
+    <span className={styles.ico} data-testid="tile" aria-hidden="true" style={{ background: bg, color: fg }}>
+      {letter}
+    </span>
+  );
+}
+
+export interface ModRowProps {
+  mod: ResolvedMod;
+  selected: boolean;
+  /** Locks the checkbox (outside the review phase). */
+  locked: boolean;
+  /** The plan will disable this jar. */
+  disabling: boolean;
+  /** This jar is the kept copy of its duplicate pair. */
+  kept: boolean;
+  delayMs: number;
+  onToggle(id: string): void;
+  onKeep(key: string, id: string): void;
+}
+
+export function ModRow({ mod, selected, locked, disabling, kept, delayMs, onToggle, onKeep }: ModRowProps) {
+  const name = modName(mod);
+  const version = mod.current?.versionNumber ?? mod.jar.meta?.version ?? null;
+  const notes: string[] = [];
+  if (mod.missingDeps.length > 0) notes.push(`Requires ${mod.missingDeps.map((d) => d.title).join(', ')}`);
+  if (disabling) notes.push('Will be disabled');
+
+  return (
+    <div className={styles.row} data-row data-status={statusClass(mod.status)} style={{ '--d': `${delayMs}ms` } as CSSProperties}>
+      <input
+        type="checkbox"
+        className={styles.check}
+        aria-label={`Update ${name}`}
+        checked={selected}
+        disabled={locked || !isSelectable(mod)}
+        onChange={() => onToggle(mod.jar.id)}
+      />
+      <div className={styles.name}>
+        <Icon name={name} url={mod.project?.iconUrl ?? null} />
+        <div className={styles.text}>
+          <div className={styles.title}>
+            <span className={styles.label} translate="no">{name}</span>
+            {mod.prerelease && mod.latest && (
+              <span className={styles.badge}>{mod.latest.releaseType === 'beta' ? 'Beta' : 'Alpha'}</span>
+            )}
+            {mod.duplicate && <span className={styles.badge}>Duplicate</span>}
+          </div>
+          {notes.length > 0 && <div className={styles.note}>{notes.join(' · ')}</div>}
+        </div>
+      </div>
+      <span className={styles.ver} data-testid="versions">
+        {mod.status === 'update' && mod.current && mod.latest ? (
+          <>{mod.current.versionNumber} <span className={styles.ar}>→</span> <span className={styles.to}>{mod.latest.versionNumber}</span></>
+        ) : version}
+      </span>
+      <span className={styles.src}>{mod.source ? SOURCE_LABEL[mod.source] : ''}</span>
+      <span className={`${styles.st} ${styles[statusClass(mod.status)]}`}>{STATUS_LABEL[mod.status]}</span>
+      <span className={styles.actions}>
+        {mod.duplicate && mod.duplicateKey !== null && (
+          <button type="button" className={styles.keep} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
+            Keep This One
+          </button>
+        )}
+        {mod.latest && (
+          <a className={styles.link} href={mod.latest.changelogUrl} target="_blank" rel="noreferrer">
+            Changelog<span className={styles.sr}> for {name}</span>
+          </a>
+        )}
+      </span>
+    </div>
+  );
+}
