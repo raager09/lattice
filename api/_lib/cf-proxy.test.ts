@@ -468,6 +468,20 @@ describe('upstream response hygiene', () => {
     expect(await res.json()).toEqual({ error: 'upstream_error' });
   });
 
+  it('never echoes a key hidden behind JSON escapes', async () => {
+    // `\u0024` is `$`: the raw text doesn't contain the key, the parsed string does.
+    const escaped = KEY.replaceAll('$', String.raw`\u0024`);
+    expect(escaped).not.toContain(KEY);
+    const { call } = setup({
+      respond: () => new Response(`{"error":"bad key ${escaped}"}`, { status: 400, headers: { 'content-type': 'application/json' } }),
+    });
+    const res = await call(post('/api/cf/files', { fileIds: [1] }));
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).not.toContain(KEY);
+    expect(JSON.parse(text)).toEqual({ error: 'upstream_error' });
+  });
+
   it('an upstream that never resolves returns 504 after timeoutMs', async () => {
     const { call } = setup({ timeoutMs: 50, respond: () => new Promise<Response>(() => {}) });
     const started = Date.now();
