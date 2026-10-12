@@ -1,5 +1,5 @@
-import { resolve } from '../sources/resolve.ts';
-import type { Identified, JarId, ModSource, ResolvedMod, ScannedJar, Target } from '../sources/types.ts';
+import { resolve, type Lookup } from '../sources/resolve.ts';
+import type { Identified, JarId, ModSource, ResolvedMod, ScannedJar } from '../sources/types.ts';
 
 export interface Services { modrinth: ModSource; curseforge: ModSource | null }
 
@@ -14,21 +14,22 @@ export async function identifyAll(jars: ScannedJar[], s: Services): Promise<Iden
 }
 
 /**
- * Looks up the newest compatible builds for `target` on both sources in parallel and resolves
+ * Looks up the newest compatible builds for `lookup.target` on both sources in parallel and resolves
  * each jar's status. `cfFailed` is true when CurseForge failed here or during identification.
  */
 export async function lookupAll(
   jars: ScannedJar[],
   ids: Identification,
-  target: Target,
+  lookup: Lookup,
   s: Services,
 ): Promise<{ mods: ResolvedMod[]; cfFailed: boolean }> {
   const { curseforge } = s;
+  const { target } = lookup;
   const cfIds = ids.cf;
   const askCf = curseforge !== null && cfIds !== null;
   const cfPromise = curseforge && cfIds ? curseforge.latest(cfIds, target).catch(() => null) : Promise.resolve(null);
   const [mrLatest, cfLatest] = await Promise.all([s.modrinth.latest(ids.mr, target), cfPromise]);
   const cf = cfIds && cfLatest ? { identified: cfIds, latest: cfLatest } : null;
-  const mods = resolve(jars, { identified: ids.mr, latest: mrLatest }, cf);
+  const mods = resolve(jars, { identified: ids.mr, latest: mrLatest }, cf, lookup);
   return { mods, cfFailed: ids.cfFailed || (askCf && cfLatest === null) };
 }

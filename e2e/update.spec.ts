@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockModrinth } from './support/mocks.ts';
-import { FOLDER, readFolder } from './support/opfs.ts';
+import { FOLDER, installFolder, readFolder } from './support/opfs.ts';
 import { backupFolders, backups, bar, done, open, row, sha1, topLevel, updateBar } from './support/helpers.ts';
 
 const SODIUM = 'sodium-fabric-0.6.0+mc1.21.1.jar';
@@ -92,6 +92,41 @@ test('a migration disables not-ported mods by default and says which loader to i
   expect(files[CONTINUITY]).toBeUndefined();
   const [folder] = backupFolders(files);
   expect(files[folder + CONTINUITY]).toBeDefined();
+});
+
+test('a migration updates a multi-branch mod whose target build is older than the installed one', async ({ page }) => {
+  const OLD = 'ferritecore-7.0.2+1.21.1-fabric.jar';
+  const NEW = 'ferritecore-7.1.0+1.21.4-fabric.jar';
+  const { jars } = await mockModrinth(page, { scenario: 'multibranch' });
+  await installFolder(page, jars);
+  await page.getByRole('button', { name: 'Choose Mods Folder' }).click();
+  await expect(page.locator('[data-row]')).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Current 2' })).toBeVisible({ timeout: 10_000 });
+
+  await page.getByLabel('Target version').selectOption('1.21.4');
+  await expect(page.getByRole('button', { name: 'Updates 1' })).toBeVisible({ timeout: 10_000 });
+  await expect(row(page, 'FerriteCore')).toContainText('7.1.0+1.21.4');
+  await page.getByRole('button', { name: 'Update 1 Mod' }).click();
+  await expect(done(page)).toContainText('1 updated · 0 disabled');
+
+  const files = await readFolder(page);
+  expect(Object.keys(topLevel(files)).sort()).toEqual(['modmenu-11.0.2.jar', NEW].sort());
+  const [folder] = backupFolders(files);
+  expect(files[folder + OLD]).toBe(sha1(jars[OLD]));
+});
+
+test('overriding the current version to the target ends the migration and looks up again', async ({ page }) => {
+  const { jars } = await mockModrinth(page, { scenario: 'multibranch' });
+  await installFolder(page, jars);
+  await page.getByRole('button', { name: 'Choose Mods Folder' }).click();
+  await expect(page.getByRole('button', { name: 'Current 2' })).toBeVisible({ timeout: 10_000 });
+  await page.getByLabel('Target version').selectOption('1.21.4');
+  await expect(page.getByRole('button', { name: 'Updates 1' })).toBeVisible({ timeout: 10_000 });
+
+  // Not a migration any more: the older 1.21.4 build is no longer an update.
+  await page.getByLabel('Current version').selectOption('1.21.4');
+  await expect(page.getByRole('button', { name: 'Current 2' })).toBeVisible({ timeout: 10_000 });
+  await expect(updateBar(page).getByRole('button', { name: 'Nothing to Update' })).toBeDisabled();
 });
 
 test('a migration with every update unchecked offers Disable 1 Mod and only disables', async ({ page }) => {

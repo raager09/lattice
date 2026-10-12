@@ -119,6 +119,7 @@ For each jar:
 | Identified somewhere, but no compatible build on either site | **Not ported** |
 | Neither site identified it | **Unknown** |
 
+- **Newer:** a different build published later. During a migration, a current jar that doesn't list the target version is updated to any different compatible build, even an older one (multi-branch mods and downgrades).
 - **Release channel:** stable releases only by default. A toolbar toggle adds beta and alpha builds, which then get a badge.
 - **Duplicates:** two jars with the same `project` are flagged **Duplicate**, and the user picks which one to keep.
 - **Dependencies:** for Modrinth targets, any `dependency_type: "required"` project that isn't in the folder (or isn't updated alongside) shows a warning on the row: "requires Fabric API".

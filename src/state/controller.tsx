@@ -9,7 +9,7 @@ import type { GameVersion, JarId, ScannedJar, Target } from '../sources/types.ts
 import { findLatestBackup, restoreLatest } from '../update/backup.ts';
 import { runUpdate, type ModProgress, type UpdateResult } from '../update/updater.ts';
 import { identifyAll, lookupAll, type Identification, type Services } from './pipeline.ts';
-import { initialState, reducer, selectUpdatePlan, type Action, type State } from './store.ts';
+import { initialState, isMigration, reducer, selectUpdatePlan, type Action, type State } from './store.ts';
 
 export const MODRINTH_FAILED = "Couldn't reach Modrinth. Check your connection and try again.";
 export const FOLDER_FAILED = "Couldn't open this folder. Choose it again.";
@@ -82,8 +82,10 @@ function createActions(
   }
 
   async function lookupAndResolve(runId: number, folder: FolderAccess, identification: Identification, target: Target) {
+    const { env } = stateRef.current;
+    const migrating = env !== null && target.minecraft !== env.minecraft;
     const [{ mods, cfFailed }, backup] = await Promise.all([
-      lookupAll(jars, identification, target, services),
+      lookupAll(jars, identification, { target, migrating }, services),
       folder.writable ? findLatestBackup(folder).catch(() => null) : null,
     ]);
     const cf = services.curseforge === null ? 'disabled' : cfFailed ? 'failed' : 'enabled';
@@ -153,6 +155,14 @@ function createActions(
     } catch {
       dispatch({ type: 'failed', runId, message: MODRINTH_FAILED });
     }
+  }
+
+  /** Statuses depend on whether this is a migration, so overriding the current version can need a new lookup. */
+  async function setCurrent(minecraft: string): Promise<void> {
+    const wasMigration = isMigration(stateRef.current);
+    if (!accepted({ type: 'envOverridden', minecraft })) return;
+    const { target } = stateRef.current;
+    if (target && isMigration(stateRef.current) !== wasMigration) await setTarget(target);
   }
 
   async function permitted(folder: FolderAccess, then: () => Promise<void>): Promise<boolean> {
@@ -262,7 +272,7 @@ function createActions(
       if (!busy) void scan(createFallbackFolder(files, name));
     },
     setTarget: (t) => void setTarget(t),
-    setCurrent: (v) => dispatch({ type: 'envOverridden', minecraft: v }),
+    setCurrent: (v) => void setCurrent(v),
     toggleSnapshots: () => dispatch({ type: 'toggleSnapshots' }),
     toggle: (id) => dispatch({ type: 'toggle', id }),
     setDisableNotPorted: (v) => dispatch({ type: 'setDisableNotPorted', value: v }),
