@@ -350,17 +350,25 @@ describe('origin check', () => {
     }
   });
 
-  it('preview origins pass only outside production', () => {
+  it('preview origins pass only in preview', () => {
     expect(isAllowedOrigin(PREVIEW, null, 'preview')).toBe(true);
-    expect(isAllowedOrigin(PREVIEW, null, undefined)).toBe(true);
+    expect(isAllowedOrigin(PREVIEW, null, 'development')).toBe(false);
     expect(isAllowedOrigin(PREVIEW, null, 'production')).toBe(false);
   });
 
-  it('localhost passes only in development or with no VERCEL_ENV', () => {
-    expect(isAllowedOrigin('http://localhost:5173', null, undefined)).toBe(true);
+  it('localhost passes only in development', () => {
     expect(isAllowedOrigin('http://localhost:5173', null, 'development')).toBe(true);
     expect(isAllowedOrigin('http://localhost:5173', null, 'preview')).toBe(false);
     expect(isAllowedOrigin('http://localhost:5173', null, 'production')).toBe(false);
+  });
+
+  it('an unset VERCEL_ENV fails closed to production rules', () => {
+    expect(isAllowedOrigin(PROD, null, undefined)).toBe(true);
+    expect(isAllowedOrigin(null, 'same-origin', undefined)).toBe(true);
+    expect(isAllowedOrigin(PREVIEW, null, undefined)).toBe(false);
+    expect(isAllowedOrigin('http://localhost:5173', null, undefined)).toBe(false);
+    expect(isAllowedOrigin(PREVIEW, null, '')).toBe(false);
+    expect(isAllowedOrigin('http://localhost:5173', null, 'Development')).toBe(false);
   });
 
   it.each([
@@ -377,6 +385,7 @@ describe('origin check', () => {
     'http://localhost.evil.com:5173',
   ])('rejects %s outside production too', (origin) => {
     expect(isAllowedOrigin(origin, null, 'development')).toBe(false);
+    expect(isAllowedOrigin(origin, null, 'preview')).toBe(false);
   });
 
   it('a foreign Origin is rejected even with Sec-Fetch-Site: same-origin', () => {
