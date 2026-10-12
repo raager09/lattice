@@ -72,6 +72,7 @@ export function ModRow({ mod, selected, locked, disabling, kept, delayMs, onTogg
             )}
             {mod.duplicate && <span className={styles.badge}>Duplicate</span>}
           </div>
+          {mod.duplicate && <div className={styles.file} translate="no">{mod.jar.fileName}</div>}
           {notes.length > 0 && <div className={styles.note}>{notes.join(' · ')}</div>}
         </div>
       </div>
@@ -84,7 +85,7 @@ export function ModRow({ mod, selected, locked, disabling, kept, delayMs, onTogg
       <span className={`${styles.st} ${styles[statusClass(mod.status)]}`}>{STATUS_LABEL[mod.status]}</span>
       <span className={styles.actions}>
         {mod.duplicate && mod.duplicateKey !== null && (
-          <button type="button" className={styles.keep} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
+          <button type="button" className={styles.keep} aria-label={`Keep ${mod.jar.fileName}`} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
             Keep This One
           </button>
         )}

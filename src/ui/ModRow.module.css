@@ -19,6 +19,7 @@
 }
 .note { font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.file { font-family: 'Geist Mono', monospace; font-size: 11px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ver { font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--fg-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .to { color: var(--grass); }
 .ar { color: #4d4d4d; }
