@@ -29,11 +29,13 @@ export type Action =
   | { type: 'envOverridden'; minecraft: string }                               // user override of the current version
   | { type: 'toggleSnapshots' } | { type: 'toggle'; id: JarId } | { type: 'setDisableNotPorted'; value: boolean }
   | { type: 'keep'; key: string; id: JarId }
-  | { type: 'updateStarted' } | { type: 'progress'; p: ModProgress }
+  | { type: 'updateStarted' } | { type: 'progress'; runId: number; p: ModProgress }
   | { type: 'updateFinished'; result: UpdateResult; zip?: { blob: Blob; fileName: string } }
-  | { type: 'retryFinished'; id: JarId; result: UpdateResult }                 // merged into result; phase stays done
+  | { type: 'retryFinished'; runId: number; id: JarId; result: UpdateResult }  // merged into result; phase stays done
   | { type: 'needsPermission'; value: boolean } | { type: 'restored'; count: number }
-  | { type: 'cfStatus'; cf: State['cf'] } | { type: 'failed'; runId: number; message: string } | { type: 'reset' };
+  | { type: 'cfStatus'; cf: State['cf'] } | { type: 'failed'; runId: number; message: string }
+  | { type: 'folderFailed'; message: string }                                 // error banner only; never changes phase
+  | { type: 'reset' };
 
 export const initialState: State = {
   phase: 'idle', runId: 0,
@@ -172,6 +174,10 @@ export function reducer(s: State, a: Action): State {
         // A failed scan or lookup leaves nothing to review; a failed update run returns to review.
         phase: s.phase === 'scanning' ? 'idle' : s.phase === 'updating' ? 'review' : s.phase,
       };
+    case 'folderFailed':
+      // Opening another folder failed: the current run (and its phase) carries on untouched.
+      if (s.phase === 'updating') return s;
+      return { ...s, error: a.message };
     case 'reset':
       if (s.phase === 'updating') return s;
       // runId keeps counting so results from before the reset are still recognized as stale.
