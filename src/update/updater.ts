@@ -41,7 +41,17 @@ export interface UpdaterDeps {
   concurrency?: number;
 }
 
-const DEFAULT_CONCURRENCY = 6;
+export const DEFAULT_CONCURRENCY = 6;
+
+/** Runs `job` over `items` with at most `concurrency` in flight. */
+export async function runPool<T>(items: T[], concurrency: number, job: (item: T) => Promise<void>): Promise<void> {
+  const queue = [...items];
+  const worker = async () => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await job(item);
+  };
+  await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
+}
+
 const CF_DOWNLOAD = /^\/api\/cf\/download\?fileId=[1-9]\d*$/;
 
 /** The only URLs a jar may come from. Throws UpdateFailure('download_failed') otherwise. */
@@ -200,21 +210,17 @@ export async function runUpdate(
       }
     });
 
-  const worker = async () => {
-    for (let update = queue.shift(); update; update = queue.shift()) {
-      onProgress?.({ jarId: update.jar.id, state: 'downloading' });
-      let blob: Blob;
-      try {
-        blob = await downloadVerified(update.build, deps.fetch);
-      } catch (err) {
-        fail(update.jar.id, err instanceof UpdateFailure ? err.error : 'download_failed');
-        continue;
-      }
-      await swap(update, blob);
+  const downloads = runPool(queue, deps.concurrency ?? DEFAULT_CONCURRENCY, async (update) => {
+    onProgress?.({ jarId: update.jar.id, state: 'downloading' });
+    let blob: Blob;
+    try {
+      blob = await downloadVerified(update.build, deps.fetch);
+    } catch (err) {
+      fail(update.jar.id, err instanceof UpdateFailure ? err.error : 'download_failed');
+      return;
     }
-  };
-
-  const concurrency = Math.max(1, deps.concurrency ?? DEFAULT_CONCURRENCY);
-  await Promise.all([...disables, ...Array.from({ length: concurrency }, worker)]);
+    await swap(update, blob);
+  });
+  await Promise.all([...disables, downloads]);
   return { session: backup, changes, failed };
 }
