@@ -5,7 +5,8 @@
 @keyframes stripIn { from { opacity: 0; transform: translateY(6px); } }
 
 .mini { display: grid; gap: 2px; max-width: 100%; }
-.mini span { height: 12px; border-radius: 1px; background: var(--block-current); }
+.mini span { height: 12px; border-radius: 1px; background: var(--block-current); transition: opacity 320ms var(--ease-out); }
+.mini span[data-progress='pending'] { opacity: .3; }
 .mini .up { background: var(--grass); }
 .mini .np { background: var(--amber); }
 .mini .unk { background: var(--dirt); }
@@ -23,5 +24,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .strip { animation: stripFade 150ms linear 0ms backwards; }
+  .mini span { transition-duration: 150ms; transition-timing-function: linear; }
   @keyframes stripFade { from { opacity: 0; } }
 }

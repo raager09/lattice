@@ -1,11 +1,8 @@
 import type { Status } from '../sources/types.ts';
 import { selectCounts, type BlockState, type State } from '../state/store.ts';
-import { formatCount } from './format.ts';
+import { formatCount, noun } from './format.ts';
 
 export const GRID_COLS = 21;
-
-const plural = new Intl.PluralRules('en');
-export const noun = (n: number, one: string, other: string) => `${formatCount(n)} ${plural.select(n) === 'one' ? one : other}`;
 
 /** True only on a real hashing to hashed transition; blocks that mount already hashed skip the sweep fade. */
 export function startsSweepFade(prev: BlockState, next: BlockState): boolean {

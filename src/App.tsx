@@ -1,5 +1,5 @@
 import { isSupportedBrowser } from './files/index.ts';
-import { useModsync } from './state/controller.tsx';
+import { RESTORE_FAILED, UPDATE_FAILED, useModsync } from './state/controller.tsx';
 import { Banner } from './ui/Banner.tsx';
 import { Idle } from './ui/Idle.tsx';
 import { Review } from './ui/Review.tsx';
@@ -18,11 +18,18 @@ export default function App() {
 }
 
 function Screens() {
-  const { state } = useModsync();
+  const { state, actions } = useModsync();
   const pickers = usePickers();
+  // Try Again repeats what failed: a failed update or restore runs again on the open folder;
+  // anything else (opening, scanning, looking up) goes back through the last picker.
+  const retry = () => {
+    if (state.error === UPDATE_FAILED) actions.update();
+    else if (state.error === RESTORE_FAILED) actions.restore();
+    else pickers.retry();
+  };
   return (
     <div data-phase={state.phase}>
-      <Banner onRetry={pickers.retry} />
+      <Banner onRetry={retry} />
       {state.phase === 'idle' && <Idle onChooseFolder={pickers.chooseFolder} onChooseFiles={pickers.chooseFiles} />}
       {state.phase !== 'idle' && <Toolbar />}
       {state.phase !== 'idle' && <Review />}

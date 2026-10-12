@@ -8,7 +8,11 @@
   border-radius: 6px;
   border: 1px solid transparent;
   cursor: pointer;
+  text-decoration: none;
+  touch-action: manipulation;
 }
+
+.button:disabled { cursor: default; opacity: .5; }
 
 .primary {
   composes: button;
@@ -16,7 +20,7 @@
   color: #0b1a06;
 }
 
-.primary:hover { filter: brightness(1.08); }
+.primary:hover:not(:disabled) { filter: brightness(1.08); }
 
 .secondary {
   composes: button;
@@ -25,4 +29,4 @@
   border-color: var(--line-2);
 }
 
-.secondary:hover { color: var(--fg); border-color: var(--stone); }
+.secondary:hover:not(:disabled) { color: var(--fg); border-color: var(--stone); }

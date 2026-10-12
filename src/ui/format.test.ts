@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GameVersion } from '../sources/types.ts';
-import { formatCount, loaderLabel, versionOptions } from './format.ts';
+import type { ManifestChange } from '../update/backup.ts';
+import type { UpdateResult } from '../update/updater.ts';
+import { doneSummary, formatCount, loaderLabel, updateLabel, versionOptions } from './format.ts';
 
 const v = (version: string, type: GameVersion['type']): GameVersion => ({ version, type, date: '2024-01-01T00:00:00Z', major: false });
 const versions = [v('1.21.4', 'release'), v('24w46a', 'snapshot'), v('1.21.1', 'release'), v('1.20.1', 'release')];
@@ -29,5 +31,33 @@ describe('loaderLabel', () => {
 describe('formatCount', () => {
   it('groups digits', () => {
     expect(formatCount(1234)).toBe(new Intl.NumberFormat().format(1234));
+  });
+});
+
+describe('updateLabel', () => {
+  it('uses the singular for one mod', () => {
+    expect(updateLabel(1)).toBe('Update 1 Mod');
+  });
+  it('uses the plural otherwise', () => {
+    expect(updateLabel(9)).toBe('Update 9 Mods');
+    expect(updateLabel(1234)).toBe(`Update ${new Intl.NumberFormat().format(1234)} Mods`);
+  });
+});
+
+describe('doneSummary', () => {
+  const updated = (old: string): ManifestChange => ({ action: 'updated', old, new: `${old}.new`, source: 'modrinth' });
+  const disabled = (old: string): ManifestChange => ({ action: 'disabled', old, new: null, source: null });
+
+  it('counts updated and disabled changes and leaves out failures when there are none', () => {
+    const r: UpdateResult = { session: null, changes: [updated('a'), updated('b'), disabled('c')], failed: [] };
+    expect(doneSummary(r)).toBe('2 updated · 1 disabled');
+  });
+  it('adds the failed count when something failed', () => {
+    const r: UpdateResult = { session: null, changes: [updated('a')], failed: [{ jarId: 'b', error: 'hash_mismatch' }] };
+    expect(doneSummary(r)).toBe('1 updated · 0 disabled · 1 failed');
+  });
+  it('formats counts', () => {
+    const r: UpdateResult = { session: null, changes: Array.from({ length: 1234 }, (_, i) => updated(String(i))), failed: [] };
+    expect(doneSummary(r)).toBe(`${new Intl.NumberFormat().format(1234)} updated · 0 disabled`);
   });
 });
