@@ -1,0 +1,27 @@
+.strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; align-self: start;
+  animation: stripIn 640ms var(--ease-out) 220ms backwards;
+}
+@keyframes stripIn { from { opacity: 0; transform: translateY(6px); } }
+
+.mini { display: grid; gap: 2px; max-width: 100%; }
+.mini span { height: 12px; border-radius: 1px; background: var(--block-current); }
+.mini .up { background: var(--grass); }
+.mini .np { background: var(--amber); }
+.mini .unk { background: var(--dirt); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.tab {
+  font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 0; cursor: pointer;
+  background: transparent; color: var(--fg-2);
+}
+.tab:hover { color: var(--fg); }
+.tab[aria-pressed='true'] { background: var(--bg-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tab em { font-style: normal; color: var(--fg-3); margin-left: 5px; }
+.tab em.g { color: var(--grass); }
+.tab em.y { color: var(--amber); }
+
+@media (prefers-reduced-motion: reduce) {
+  .strip { animation: stripFade 150ms linear 0ms backwards; }
+  @keyframes stripFade { from { opacity: 0; } }
+}

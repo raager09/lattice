@@ -1,0 +1,2 @@
+.list { height: min(70vh, 640px); }
+.empty { margin: 0; padding: 22px; color: var(--fg-3); font-size: 13px; }
