@@ -82,13 +82,20 @@ function toHex(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Per download attempt: jars can be tens of MB on a slow connection. */
+export const DOWNLOAD_TIMEOUT_MS = 120_000;
+
 /** Downloads into memory and checks size and hash. Nothing touches the folder. */
-export async function downloadVerified(build: BuildRef, fetchImpl?: typeof fetch): Promise<Blob> {
+export async function downloadVerified(
+  build: BuildRef,
+  fetchImpl?: typeof fetch,
+  timeoutMs = DOWNLOAD_TIMEOUT_MS,
+): Promise<Blob> {
   const url = downloadUrlFor(build);
 
   let bytes: ArrayBuffer;
   try {
-    const res = await fetchWithRetry(url, undefined, { fetch: fetchImpl });
+    const res = await fetchWithRetry(url, undefined, { fetch: fetchImpl, timeoutMs });
     bytes = await res.arrayBuffer();
   } catch (err) {
     throw new UpdateFailure('download_failed', `Download of ${build.fileName} failed`, { cause: err });

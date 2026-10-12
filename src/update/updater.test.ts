@@ -5,6 +5,7 @@ import type { BuildRef, ScannedJar, SourceId } from '../sources/types.ts';
 import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
 import { BACKUP_DIR, findLatestBackup, restoreLatest } from './backup.ts';
 import {
+  DOWNLOAD_TIMEOUT_MS,
   downloadUrlFor,
   downloadVerified,
   runUpdate,
@@ -134,6 +135,13 @@ describe('downloadVerified', () => {
     expect(await errorOf(downloadVerified(b, offline))).toBe('download_failed');
     const evil = build('a.jar', 'hello', { downloadUrl: 'https://evil.com/a.jar' });
     expect(await errorOf(downloadVerified(evil, serve([evil, 'hello'])))).toBe('download_failed');
+  });
+
+  it('maps a stalled download to download_failed after the timeout', async () => {
+    const b = build('a.jar', 'hello');
+    const stalled = (() => new Promise<Response>(() => {})) as typeof fetch;
+    expect(await errorOf(downloadVerified(b, stalled, 20))).toBe('download_failed');
+    expect(DOWNLOAD_TIMEOUT_MS).toBe(120_000);
   });
 });
 
