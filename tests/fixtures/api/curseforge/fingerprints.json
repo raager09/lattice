@@ -1,0 +1,192 @@
+{
+  "data": {
+    "isCacheBuilt": true,
+    "exactMatches": [
+      {
+        "id": 1001,
+        "file": {
+          "id": 5001,
+          "modId": 1001,
+          "displayName": "alpha 1.0",
+          "fileName": "alpha-1.0.jar",
+          "fileDate": "2024-09-01T12:00:00.000Z",
+          "fileLength": 6001,
+          "releaseType": 1,
+          "gameVersions": [
+            "1.21.1",
+            "Fabric"
+          ],
+          "hashes": [
+            {
+              "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5001",
+              "algo": 1
+            },
+            {
+              "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "algo": 2
+            }
+          ],
+          "fileFingerprint": 1111111111,
+          "downloadUrl": "https://edge.forgecdn.net/files/5001/alpha.jar",
+          "dependencies": [
+            {
+              "modId": 306612,
+              "relationType": 3
+            }
+          ]
+        },
+        "latestFiles": []
+      },
+      {
+        "id": 1002,
+        "file": {
+          "id": 6001,
+          "modId": 1002,
+          "displayName": "bravo 2.0",
+          "fileName": "bravo-2.0.jar",
+          "fileDate": "2024-10-01T12:00:00.000Z",
+          "fileLength": 7001,
+          "releaseType": 1,
+          "gameVersions": [
+            "1.21.4",
+            "Fabric"
+          ],
+          "hashes": [
+            {
+              "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA6001",
+              "algo": 1
+            },
+            {
+              "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "algo": 2
+            }
+          ],
+          "fileFingerprint": 2222222222,
+          "downloadUrl": "https://edge.forgecdn.net/files/6001/bravo.jar",
+          "dependencies": [
+            {
+              "modId": 306612,
+              "relationType": 3
+            }
+          ]
+        },
+        "latestFiles": []
+      },
+      {
+        "id": 1003,
+        "file": {
+          "id": 7001,
+          "modId": 1003,
+          "displayName": "charlie 1.0",
+          "fileName": "charlie-1.0.jar",
+          "fileDate": "2024-09-01T12:00:00.000Z",
+          "fileLength": 8001,
+          "releaseType": 1,
+          "gameVersions": [
+            "1.21.4",
+            "Fabric"
+          ],
+          "hashes": [
+            {
+              "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA7001",
+              "algo": 1
+            },
+            {
+              "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "algo": 2
+            }
+          ],
+          "fileFingerprint": 3333333333,
+          "downloadUrl": "https://edge.forgecdn.net/files/7001/charlie.jar",
+          "dependencies": [
+            {
+              "modId": 306612,
+              "relationType": 3
+            }
+          ]
+        },
+        "latestFiles": []
+      },
+      {
+        "id": 1004,
+        "file": {
+          "id": 8001,
+          "modId": 1004,
+          "displayName": "delta 1.0",
+          "fileName": "delta-1.0.jar",
+          "fileDate": "2024-09-01T12:00:00.000Z",
+          "fileLength": 9001,
+          "releaseType": 1,
+          "gameVersions": [
+            "1.21.4",
+            "Fabric"
+          ],
+          "hashes": [
+            {
+              "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8001",
+              "algo": 1
+            },
+            {
+              "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "algo": 2
+            }
+          ],
+          "fileFingerprint": 4444444444,
+          "downloadUrl": "https://edge.forgecdn.net/files/8001/delta.jar",
+          "dependencies": [
+            {
+              "modId": 306612,
+              "relationType": 3
+            }
+          ]
+        },
+        "latestFiles": []
+      },
+      {
+        "id": 1005,
+        "file": {
+          "id": 9001,
+          "modId": 1005,
+          "displayName": "echo 1.0",
+          "fileName": "echo-1.0.jar",
+          "fileDate": "2024-10-01T12:00:00.000Z",
+          "fileLength": 10001,
+          "releaseType": 1,
+          "gameVersions": [
+            "1.21.1",
+            "Fabric"
+          ],
+          "hashes": [
+            {
+              "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9001",
+              "algo": 1
+            },
+            {
+              "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "algo": 2
+            }
+          ],
+          "fileFingerprint": 5555555555,
+          "downloadUrl": "https://edge.forgecdn.net/files/9001/echo.jar",
+          "dependencies": [
+            {
+              "modId": 306612,
+              "relationType": 3
+            }
+          ]
+        },
+        "latestFiles": []
+      }
+    ],
+    "exactFingerprints": [
+      1111111111,
+      2222222222,
+      3333333333,
+      4444444444,
+      5555555555
+    ],
+    "partialMatches": [],
+    "installedFingerprints": [],
+    "unmatchedFingerprints": []
+  }
+}

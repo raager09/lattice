@@ -1,0 +1,135 @@
+{
+  "data": [
+    {
+      "id": 1001,
+      "name": "Alpha Mod",
+      "slug": "alpha-mod",
+      "links": {
+        "websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/alpha-mod"
+      },
+      "logo": {
+        "thumbnailUrl": "https://media.forgecdn.net/avatars/thumbnails/1001/64/64.png"
+      },
+      "allowModDistribution": true,
+      "latestFilesIndexes": [
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 5002,
+          "filename": "f5002.jar",
+          "releaseType": 1,
+          "modLoader": 4
+        },
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 5003,
+          "filename": "f5003.jar",
+          "releaseType": 2,
+          "modLoader": 4
+        },
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 5004,
+          "filename": "f5004.jar",
+          "releaseType": 1,
+          "modLoader": 1
+        },
+        {
+          "gameVersion": "1.21.1",
+          "fileId": 5005,
+          "filename": "f5005.jar",
+          "releaseType": 1,
+          "modLoader": 4
+        },
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 5006,
+          "filename": "f5006.jar",
+          "releaseType": 1,
+          "modLoader": 5
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "name": "Bravo Mod",
+      "slug": "bravo-mod",
+      "links": {
+        "websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/bravo-mod"
+      },
+      "logo": {
+        "thumbnailUrl": "https://media.forgecdn.net/avatars/thumbnails/1002/64/64.png"
+      },
+      "allowModDistribution": true,
+      "latestFilesIndexes": [
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 6001,
+          "filename": "f6001.jar",
+          "releaseType": 1,
+          "modLoader": 4
+        }
+      ]
+    },
+    {
+      "id": 1003,
+      "name": "Charlie Mod",
+      "slug": "charlie-mod",
+      "links": {
+        "websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/charlie-mod"
+      },
+      "logo": null,
+      "allowModDistribution": false,
+      "latestFilesIndexes": [
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 7002,
+          "filename": "f7002.jar",
+          "releaseType": 1,
+          "modLoader": 4
+        }
+      ]
+    },
+    {
+      "id": 1004,
+      "name": "Delta Mod",
+      "slug": "delta-mod",
+      "links": {
+        "websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/delta-mod"
+      },
+      "logo": {
+        "thumbnailUrl": "https://media.forgecdn.net/avatars/thumbnails/1004/64/64.png"
+      },
+      "allowModDistribution": true,
+      "latestFilesIndexes": [
+        {
+          "gameVersion": "1.21.4",
+          "fileId": 8002,
+          "filename": "f8002.jar",
+          "releaseType": 1,
+          "modLoader": 4
+        }
+      ]
+    },
+    {
+      "id": 1005,
+      "name": "Echo Mod",
+      "slug": "echo-mod",
+      "links": {
+        "websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/echo-mod"
+      },
+      "logo": {
+        "thumbnailUrl": "https://media.forgecdn.net/avatars/thumbnails/1005/64/64.png"
+      },
+      "allowModDistribution": true,
+      "latestFilesIndexes": [
+        {
+          "gameVersion": "1.21.1",
+          "fileId": 9001,
+          "filename": "f9001.jar",
+          "releaseType": 1,
+          "modLoader": 4
+        }
+      ]
+    }
+  ]
+}

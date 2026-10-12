@@ -3,6 +3,7 @@ import { folderFromDrop, pickFolder, type FolderAccess } from '../files/index.ts
 import { buildUpdatedZip, createFallbackFolder } from '../files/fallback.ts';
 import { scanFiles } from '../scan/pool.ts';
 import { detectEnvironment } from '../sources/detect.ts';
+import { createCurseForgeSource, fetchCfStatus } from '../sources/curseforge.ts';
 import { createModrinthSource, fetchGameVersions } from '../sources/modrinth.ts';
 import type { GameVersion, JarId, ScannedJar, Target } from '../sources/types.ts';
 import { findLatestBackup, restoreLatest } from '../update/backup.ts';
@@ -40,6 +41,8 @@ function createActions(
   services: Services,
   stateRef: { readonly current: State },
   dispatch: (a: Action) => void,
+  /** Resolves once `/api/cf/status` has been answered (and the services updated). Idempotent. */
+  cfReady: () => Promise<void>,
 ): { actions: ModsyncActions; dispose(): void } {
   let scanAbort: AbortController | null = null;
   // Per-folder data the reducer doesn't hold: the ordered scan results and the identification
@@ -116,6 +119,7 @@ function createActions(
   ): Promise<void> {
     if (files.length === 0) return;
     try {
+      await cfReady();
       const scanned = await scanFiles(
         files,
         {
@@ -281,14 +285,28 @@ export function ModsyncProvider({ children }: { children: ReactNode }) {
   // Mirrors the reducer synchronously so async actions can read the state their dispatch produced
   // (the new runId, whether an action was accepted). Same pure reducer, same action order.
   const stateRef = useRef(state);
-  const [controller] = useState(() =>
-    createActions({ modrinth: createModrinthSource(), curseforge: null }, stateRef, (a) => {
+  const [{ controller, cfReady }] = useState(() => {
+    const curseforge = createCurseForgeSource();
+    // The CurseForge source is passed to the pipeline only while the proxy reports it enabled.
+    let cfEnabled = false;
+    const services: Services = {
+      modrinth: createModrinthSource(),
+      get curseforge() { return cfEnabled ? curseforge : null; },
+    };
+    const dispatch = (a: Action) => {
       stateRef.current = reducer(stateRef.current, a);
       reactDispatch(a);
-    }),
-  );
+    };
+    let ready: Promise<void> | null = null;
+    const cfReady = () => ready ??= fetchCfStatus().then((enabled) => {
+      cfEnabled = enabled;
+      dispatch({ type: 'cfStatus', cf: enabled ? 'enabled' : 'disabled' });
+    });
+    return { controller: createActions(services, stateRef, dispatch, cfReady), cfReady };
+  });
 
   useEffect(() => controller.dispose, [controller]);
+  useEffect(() => { void cfReady(); }, [cfReady]);
 
   const updating = state.phase === 'updating';
   useEffect(() => {

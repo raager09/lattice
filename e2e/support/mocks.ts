@@ -107,3 +107,47 @@ export async function mockModrinth(page: Page, opts: MockOptions): Promise<Modri
 
   return { jars: { ...folders[opts.scenario] }, setCorruptDownload };
 }
+
+export interface CurseForgeOptions {
+  /** What `/api/cf/status` reports. When false, the other CurseForge routes answer 503. */
+  enabled: boolean;
+  /** `/api/cf/fingerprints` answers 502, as when CurseForge is down. */
+  failFingerprints?: boolean;
+}
+
+const cfJson = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify(body) });
+
+/**
+ * Routes the app's `/api/cf/*` calls to the fake CurseForge data in scenarios.ts, answering in
+ * CurseForge's response shapes. Register it after `mockModrinth`, whose `/api/cf/status` route it overrides.
+ */
+export async function mockCurseForge(page: Page, opts: CurseForgeOptions): Promise<void> {
+  const { cf } = catalog();
+  await page.route((url) => url.pathname.startsWith('/api/cf/'), (route, request) => {
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (path === '/api/cf/status') return cfJson(route, { enabled: opts.enabled });
+    if (!opts.enabled) return cfJson(route, { error: 'not_configured' }, 503);
+
+    if (request.method() === 'GET' && path === '/api/cf/download') {
+      const bytes = cf.bytes.get(Number(url.searchParams.get('fileId')));
+      return bytes
+        ? route.fulfill({ status: 200, contentType: 'application/java-archive', body: Buffer.from(bytes) })
+        : cfJson(route, { error: 'not_found' }, 404);
+    }
+    if (request.method() !== 'POST') return cfJson(route, { error: 'not_found' }, 404);
+    const body = request.postDataJSON() as { fingerprints?: number[]; modIds?: number[]; fileIds?: number[] };
+    if (path === '/api/cf/fingerprints') {
+      if (opts.failFingerprints) return cfJson(route, { error: 'upstream_unavailable' }, 502);
+      const exactMatches = (body.fingerprints ?? []).flatMap((fp) => {
+        const file = cf.fileByFingerprint.get(fp);
+        return file ? [{ id: file.modId, file, latestFiles: [] }] : [];
+      });
+      return cfJson(route, { data: { isCacheBuilt: true, exactMatches, unmatchedFingerprints: [] } });
+    }
+    if (path === '/api/cf/mods') return cfJson(route, { data: (body.modIds ?? []).flatMap((id) => cf.mods.get(id) ?? []) });
+    if (path === '/api/cf/files') return cfJson(route, { data: (body.fileIds ?? []).flatMap((id) => cf.files.get(id) ?? []) });
+    return cfJson(route, { error: 'not_found' }, 404);
+  });
+}
