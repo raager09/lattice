@@ -1,0 +1,121 @@
+import type { FolderAccess, RelPath } from '../files/index.ts';
+import type { Env, SourceId } from '../sources/types.ts';
+
+export const BACKUP_DIR = '.modsync-backup';
+const MANIFEST = 'manifest.json';
+
+export interface ManifestChange {
+  action: 'updated' | 'disabled';
+  old: string;
+  new: string | null;
+  source: SourceId | null;
+}
+
+export interface Manifest {
+  app: 'modsync';
+  created: string;
+  from: Env;
+  to: Env;
+  changes: ManifestChange[];
+}
+
+/** UTC, `:` replaced with `-`, no milliseconds: '2026-10-11T21-04-33'. */
+export function backupFolderName(d: Date): string {
+  return d.toISOString().slice(0, 19).replace(/:/g, '-');
+}
+
+export interface BackupSession {
+  readonly dir: RelPath;
+  /** Copies <fileName> into the backup folder. Throws if it does not exist. */
+  backupFile(fileName: string): Promise<void>;
+  /** Appends a change and rewrites the manifest. */
+  record(change: ManifestChange): Promise<void>;
+}
+
+/** Lazy: nothing is written until the first backupFile/record call. */
+export function openBackup(folder: FolderAccess, from: Env, to: Env, now: Date): BackupSession {
+  const dir: RelPath = [BACKUP_DIR, backupFolderName(now)];
+  const manifest: Manifest = { app: 'modsync', created: now.toISOString(), from, to, changes: [] };
+  let chain: Promise<void> = Promise.resolve();
+
+  return {
+    dir,
+
+    async backupFile(fileName) {
+      const file = await folder.read([fileName]);
+      if (!file) throw new Error(`Cannot back up ${fileName}: file not found`);
+      await folder.write([...dir, fileName], file);
+    },
+
+    record(change) {
+      manifest.changes.push(change);
+      const write = chain.then(() =>
+        folder.write(
+          [...dir, MANIFEST],
+          new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }),
+        ),
+      );
+      // A failed write must not poison later records.
+      chain = write.catch(() => undefined);
+      return write;
+    },
+  };
+}
+
+async function readManifest(folder: FolderAccess, dir: RelPath): Promise<Manifest | null> {
+  try {
+    const file = await folder.read([...dir, MANIFEST]);
+    if (!file) return null;
+    const parsed: unknown = JSON.parse(await file.text());
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      (parsed as Manifest).app === 'modsync' &&
+      Array.isArray((parsed as Manifest).changes)
+    ) {
+      return parsed as Manifest;
+    }
+  } catch {
+    // unparseable manifest: not a usable backup
+  }
+  return null;
+}
+
+export async function findLatestBackup(
+  folder: FolderAccess,
+): Promise<{ dir: RelPath; manifest: Manifest } | null> {
+  const names = (await folder.list([BACKUP_DIR]))
+    .filter((e) => e.kind === 'directory')
+    .map((e) => e.name)
+    .sort()
+    .reverse();
+  for (const name of names) {
+    const dir: RelPath = [BACKUP_DIR, name];
+    const manifest = await readManifest(folder, dir);
+    if (manifest) return { dir, manifest };
+  }
+  return null;
+}
+
+/**
+ * Reverses the newest backup. Idempotent: backup copies are kept until every
+ * change has been restored, so a failed restore can simply be retried.
+ */
+export async function restoreLatest(folder: FolderAccess): Promise<{ restored: number } | null> {
+  const found = await findLatestBackup(folder);
+  if (!found) return null;
+  const { dir, manifest } = found;
+
+  let restored = 0;
+  for (const change of [...manifest.changes].reverse()) {
+    const copy = await folder.read([...dir, change.old]);
+    if (!copy) continue;
+    if (change.action === 'updated' && change.new !== null && change.new !== change.old) {
+      await folder.remove([change.new]);
+    }
+    await folder.write([change.old], copy);
+    restored++;
+  }
+  await folder.remove(dir);
+  return { restored };
+}
