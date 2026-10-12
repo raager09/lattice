@@ -26,7 +26,11 @@ export function backupFolderName(d: Date): string {
 
 export interface BackupSession {
   readonly dir: RelPath;
-  /** Copies <fileName> into the backup folder. Throws if it does not exist. */
+  /**
+   * Copies <fileName> into the backup folder. Throws if it does not exist. Never overwrites a copy:
+   * a name this session already backed up (in any letter case) or one already in the folder is kept,
+   * so a Retry after a half-applied swap can't replace the original with the new bytes.
+   */
   backupFile(fileName: string): Promise<void>;
   /** Appends a change and rewrites the manifest. */
   record(change: ManifestChange): Promise<void>;
@@ -37,14 +41,22 @@ export function openBackup(folder: FolderAccess, from: Env, to: Env, now: Date):
   const dir: RelPath = [BACKUP_DIR, backupFolderName(now)];
   const manifest: Manifest = { app: 'modsync', created: now.toISOString(), from, to, changes: [] };
   let chain: Promise<void> = Promise.resolve();
+  const backedUp = new Set<string>(); // lowercased: Windows and macOS names are case-insensitive
 
   return {
     dir,
 
     async backupFile(fileName) {
+      const key = fileName.toLowerCase();
+      if (backedUp.has(key)) return;
+      if (await folder.read([...dir, fileName])) {
+        backedUp.add(key);
+        return;
+      }
       const file = await folder.read([fileName]);
       if (!file) throw new Error(`Cannot back up ${fileName}: file not found`);
       await folder.write([...dir, fileName], file);
+      backedUp.add(key);
     },
 
     record(change) {

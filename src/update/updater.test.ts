@@ -437,6 +437,42 @@ describe('runUpdate', () => {
     expect(dec(snap[`${BACKUP}/mod.jar`])).toBe('M1');
   });
 
+  it('Retry after a failed case-only rename keeps the original in the backup, so Restore returns it', async () => {
+    const inner = createMemoryFolder({ 'mod.jar': 'M1' });
+    // Case-insensitive top-level names (Windows/macOS), and the post-write listing fails once.
+    const resolve = async (p: RelPath): Promise<RelPath> => {
+      if (p.length !== 1) return p;
+      const hit = (await inner.list([])).find((e) => e.name.toLowerCase() === p[0].toLowerCase());
+      return hit ? [hit.name] : p;
+    };
+    let lists = 0;
+    const folder = {
+      ...inner,
+      read: async (p: RelPath) => inner.read(await resolve(p)),
+      write: async (p: RelPath, d: Blob) => inner.write(await resolve(p), d),
+      remove: async (p: RelPath) => inner.remove(await resolve(p)),
+      list: async (p: RelPath) => {
+        if (p.length === 0 && ++lists === 2) throw new Error('injected');
+        return inner.list(p);
+      },
+    };
+    const b = build('Mod.jar', 'M2');
+    const plan: UpdatePlan = { from, to, updates: [{ jar: jar('mod.jar'), build: b }], disable: [] };
+    const first = await runUpdate(plan, { folder, fetch: serve([b, 'M2']), now: () => now });
+    expect(first.failed).toEqual([{ jarId: 'mod.jar', error: 'write_failed' }]);
+    // The write went through: the only jar already holds the new bytes.
+    expect(dec(inner.snapshot()['mod.jar'])).toBe('M2');
+
+    const retry = await runUpdate(plan, { folder, fetch: serve([b, 'M2']), now: () => now }, first.session!);
+    expect(retry.failed).toEqual([]);
+    expect(dec(inner.snapshot()[`${BACKUP}/mod.jar`])).toBe('M1');
+
+    expect(await restoreLatest(folder)).not.toBeNull();
+    const snap = inner.snapshot();
+    expect(topJars(snap)).toEqual(['mod.jar']);
+    expect(dec(snap['mod.jar'])).toBe('M1');
+  });
+
   it('runs at most 6 downloads at once by default', async () => {
     const files: Record<string, string> = {};
     const updates = Array.from({ length: 10 }, (_, i) => {

@@ -44,6 +44,24 @@ describe('openBackup', () => {
     });
   });
 
+  it('never overwrites a copy it already made, in any letter case', async () => {
+    const folder = createMemoryFolder({ 'a.jar': 'orig' });
+    const s = openBackup(folder, from, to, now);
+    await s.backupFile('a.jar');
+    await folder.write(['a.jar'], new Blob(['changed']));
+    await s.backupFile('a.jar');
+    await s.backupFile('A.JAR'); // the same file on a case-insensitive filesystem
+    const snap = folder.snapshot();
+    expect(dec(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`])).toBe('orig');
+    expect(snap[`${BACKUP_DIR}/2026-10-11T21-04-33/A.JAR`]).toBeUndefined();
+  });
+
+  it('keeps a backup copy that is already in the folder', async () => {
+    const folder = createMemoryFolder({ 'a.jar': 'changed', [`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`]: 'orig' });
+    await openBackup(folder, from, to, now).backupFile('a.jar');
+    expect(dec(folder.snapshot()[`${BACKUP_DIR}/2026-10-11T21-04-33/a.jar`])).toBe('orig');
+  });
+
   it('throws when the file to back up is missing', async () => {
     const s = openBackup(createMemoryFolder({}), from, to, now);
     await expect(s.backupFile('nope.jar')).rejects.toThrow();
