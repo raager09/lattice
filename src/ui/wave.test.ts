@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ResolvedMod } from '../sources/types.ts';
 import { initialState, type State } from '../state/store.ts';
-import { GRID_COLS, scanStatusLine, statusClass, waveDelay } from './wave.ts';
+import { GRID_COLS, scanStatusLine, startsSweepFade, statusClass, waveDelay } from './wave.ts';
 
 describe('waveDelay', () => {
   it('steps 40 ms per diagonal', () => {
@@ -44,6 +44,9 @@ describe('scanStatusLine', () => {
   it('looks up once everything is hashed and mods are pending', () => {
     expect(scanStatusLine(scan(42, 42))).toBe('Looking up 42 mods…');
   });
+  it('uses the singular for one mod', () => {
+    expect(scanStatusLine(scan(1, 1))).toBe('Looking up 1 mod…');
+  });
   it('summarizes the result', () => {
     const mods = [
       ...Array.from({ length: 9 }, (_, i) => mod(`u${i}`, 'update')),
@@ -54,6 +57,14 @@ describe('scanStatusLine', () => {
   });
   it('adds an unknown segment only when there are unknown mods', () => {
     const mods = [mod('a', 'update'), mod('b', 'unknown'), mod('c', 'unknown')];
-    expect(scanStatusLine(scan(3, 3, mods))).toBe('1 updates · 0 not ported · 0 current · 2 unknown');
+    expect(scanStatusLine(scan(3, 3, mods))).toBe('1 update · 0 not ported · 0 current · 2 unknown');
+  });
+});
+
+describe('startsSweepFade', () => {
+  it('fades only on hashing to hashed', () => {
+    expect(startsSweepFade('hashing', 'hashed')).toBe(true);
+    expect(startsSweepFade('hashed', 'hashed')).toBe(false);
+    expect(startsSweepFade('queued', 'hashed')).toBe(false);
   });
 });

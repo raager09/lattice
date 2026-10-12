@@ -4,19 +4,23 @@ import { useModsync } from '../state/controller.tsx';
 import type { BlockState } from '../state/store.ts';
 import { formatCount } from './format.ts';
 import styles from './ScanGrid.module.css';
-import { scanStatusLine, statusClass, waveDelay } from './wave.ts';
+import { scanStatusLine, startsSweepFade, statusClass, waveDelay } from './wave.ts';
 
 const SWEEP_FADE_MS = 320;
 
 function Block({ id, index, block, status }: { id: string; index: number; block: BlockState; status: Status | null }) {
-  // The sweep keeps running while it fades out, then stops.
+  // Derived in the same render as the block change, so the sweep never loses its animation for a frame.
+  const [prev, setPrev] = useState(block);
   const [fading, setFading] = useState(false);
+  if (prev !== block) {
+    setPrev(block);
+    setFading(startsSweepFade(prev, block));
+  }
   useEffect(() => {
-    if (block !== 'hashed') return;
-    setFading(true);
+    if (!fading) return;
     const t = setTimeout(() => setFading(false), SWEEP_FADE_MS);
     return () => clearTimeout(t);
-  }, [block]);
+  }, [fading]);
 
   const cls = [
     styles.b,
