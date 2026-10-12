@@ -180,9 +180,9 @@ describe('reducer', () => {
 
   it('tracks progress and failures, then finishes in done', () => {
     let s = reducer(reviewed([mod('a.jar', 'update'), mod('b.jar', 'update')]), { type: 'updateStarted' });
-    s = reducer(s, { type: 'progress', p: { jarId: 'a.jar', state: 'downloading' } });
+    s = reducer(s, { type: 'progress', runId: 1, p: { jarId: 'a.jar', state: 'downloading' } });
     expect(s.progress['a.jar']).toBe('downloading');
-    s = reducer(s, { type: 'progress', p: { jarId: 'b.jar', state: 'failed', error: 'hash_mismatch' } });
+    s = reducer(s, { type: 'progress', runId: 1, p: { jarId: 'b.jar', state: 'failed', error: 'hash_mismatch' } });
     expect(s.failed).toEqual({ 'b.jar': 'hash_mismatch' });
     const result: UpdateResult = {
       session: null,
@@ -204,21 +204,53 @@ describe('reducer', () => {
     };
     let s = run([
       { type: 'updateStarted' },
-      { type: 'progress', p: { jarId: 'b.jar', state: 'failed', error: 'hash_mismatch' } },
-      { type: 'progress', p: { jarId: 'c.jar', state: 'failed', error: 'download_failed' } },
+      { type: 'progress', runId: 1, p: { jarId: 'b.jar', state: 'failed', error: 'hash_mismatch' } },
+      { type: 'progress', runId: 1, p: { jarId: 'c.jar', state: 'failed', error: 'download_failed' } },
       { type: 'updateFinished', result: first },
     ], reviewed([mod('a.jar', 'update'), mod('b.jar', 'update'), mod('c.jar', 'update')]));
-    s = reducer(s, { type: 'progress', p: { jarId: 'b.jar', state: 'downloading' } });
+    s = reducer(s, { type: 'progress', runId: 1, p: { jarId: 'b.jar', state: 'downloading' } });
     expect(s.failed).toEqual({ 'c.jar': 'download_failed' });
-    s = reducer(s, { type: 'progress', p: { jarId: 'b.jar', state: 'done' } });
+    s = reducer(s, { type: 'progress', runId: 1, p: { jarId: 'b.jar', state: 'done' } });
     s = reducer(s, {
-      type: 'retryFinished', id: 'b.jar',
+      type: 'retryFinished', runId: 1, id: 'b.jar',
       result: { session: null, changes: [{ action: 'updated', old: 'b.jar', new: 'b-new.jar', source: 'modrinth' }], failed: [] },
     });
     expect(s.phase).toBe('done');
     expect(s.result?.changes.map((c) => c.old)).toEqual(['a.jar', 'b.jar']);
     expect(s.result?.failed).toEqual([{ jarId: 'c.jar', error: 'download_failed' }]);
     expect(s.failed).toEqual({ 'c.jar': 'download_failed' });
+  });
+
+  it('drops retry progress and retryFinished tagged with a stale runId', () => {
+    const first: UpdateResult = { session: null, changes: [], failed: [{ jarId: 'a.jar', error: 'hash_mismatch' }] };
+    const done = run([
+      { type: 'updateStarted' },
+      { type: 'updateFinished', result: first },
+    ], reviewed([mod('a.jar', 'update')]));
+    const repicked = reducer(done, { type: 'folderPicked', folder: fakeFolder('other'), files: [file('x.jar')] });
+    expect(repicked.runId).toBe(2);
+    expect(reducer(repicked, { type: 'progress', runId: 1, p: { jarId: 'a.jar', state: 'done' } })).toBe(repicked);
+    const retried = { session: null, changes: [{ action: 'updated' as const, old: 'a.jar', new: 'b.jar', source: 'modrinth' as const }], failed: [] };
+    expect(reducer(repicked, { type: 'retryFinished', runId: 1, id: 'a.jar', result: retried })).toBe(repicked);
+  });
+
+  it('failed from updating returns to review', () => {
+    const s = reducer(reviewed([mod('a.jar', 'update')]), { type: 'updateStarted' });
+    const next = reducer(s, { type: 'failed', runId: s.runId, message: 'write error' });
+    expect(next.phase).toBe('review');
+    expect(next.error).toBe('write error');
+  });
+
+  it('folderFailed shows the error without changing phase, and is ignored while updating', () => {
+    const scanning = reducer(initialState, { type: 'folderPicked', folder: fakeFolder(), files: [file('a.jar')] });
+    const s = reducer(scanning, { type: 'folderFailed', message: 'cannot open' });
+    expect(s.phase).toBe('scanning');
+    expect(s.runId).toBe(scanning.runId);
+    expect(s.error).toBe('cannot open');
+    const review = reviewed([mod('a.jar', 'update')]);
+    expect(reducer(review, { type: 'folderFailed', message: 'x' }).phase).toBe('review');
+    const updating = reducer(review, { type: 'updateStarted' });
+    expect(reducer(updating, { type: 'folderFailed', message: 'x' })).toBe(updating);
   });
 
   it('a new folder pick is ignored while updating', () => {

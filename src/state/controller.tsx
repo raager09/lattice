@@ -46,8 +46,9 @@ function createActions(
   // from the shared Modrinth source's most recent identify() (latest() must only see that one).
   let jars: ScannedJar[] = [];
   let ids: Identification | null = null;
-  let restoring = false;
-  const retrying = new Set<JarId>();
+  // Single writer lock: update, retry and restore each hold it for their whole folder write,
+  // and no new folder can be opened (pick/drop/pickFiles/reset) while it is held.
+  let busy = false;
   // The action that hit a permission prompt; Grant Access resumes it.
   let resume: () => Promise<void> = update;
 
@@ -58,7 +59,17 @@ function createActions(
     return stateRef.current !== before;
   };
   const isCurrent = (runId: number) => stateRef.current.runId === runId;
-  const fail = (message: string) => dispatch({ type: 'failed', runId: stateRef.current.runId, message });
+  const folderFailed = (message: string) => dispatch({ type: 'folderFailed', message });
+
+  async function exclusive(job: () => Promise<void>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try {
+      await job();
+    } finally {
+      busy = false;
+    }
+  }
 
   async function loadVersions(): Promise<GameVersion[]> {
     const cached = stateRef.current.versions;
@@ -76,22 +87,34 @@ function createActions(
     dispatch({ type: 'resolved', runId, mods, cf, hasBackup: backup !== null });
   }
 
-  async function scan(folder: FolderAccess): Promise<void> {
+  /** Lists the jars and starts a run for `folder`; null if it can't be read or was refused. */
+  async function open(folder: FolderAccess): Promise<{ runId: number; files: File[]; signal: AbortSignal } | null> {
     let files: File[];
     try {
       files = await folder.listJars();
     } catch {
-      fail(FOLDER_FAILED);
-      return;
+      folderFailed(FOLDER_FAILED);
+      return null;
     }
-    if (!accepted({ type: 'folderPicked', folder, files })) return;
-    const { runId } = stateRef.current;
+    if (!accepted({ type: 'folderPicked', folder, files })) return null;
     scanAbort?.abort();
     scanAbort = new AbortController();
     jars = [];
     ids = null;
-    if (files.length === 0) return;
+    return { runId: stateRef.current.runId, files, signal: scanAbort.signal };
+  }
 
+  async function scan(folder: FolderAccess): Promise<void> {
+    const run = await open(folder);
+    if (run) await scanRun(folder, run);
+  }
+
+  /** Hash, identify, detect and look up: read-only, so it runs without the writer lock. */
+  async function scanRun(
+    folder: FolderAccess,
+    { runId, files, signal }: { runId: number; files: File[]; signal: AbortSignal },
+  ): Promise<void> {
+    if (files.length === 0) return;
     try {
       const scanned = await scanFiles(
         files,
@@ -99,7 +122,7 @@ function createActions(
           onStart: (id) => dispatch({ type: 'jarStarted', runId, id }),
           onDone: (jar) => dispatch({ type: 'jarHashed', runId, jar }),
         },
-        scanAbort.signal,
+        signal,
       );
       if (!isCurrent(runId)) return;
       jars = scanned;
@@ -118,7 +141,7 @@ function createActions(
   async function setTarget(target: Target): Promise<void> {
     const { folder } = stateRef.current;
     const current = ids;
-    if (!folder || !current || !accepted({ type: 'targetChanged', target })) return;
+    if (busy || !folder || !current || !accepted({ type: 'targetChanged', target })) return;
     const { runId } = stateRef.current;
     try {
       await lookupAndResolve(runId, folder, current, target);
@@ -136,63 +159,66 @@ function createActions(
     return granted;
   }
 
-  async function update(): Promise<void> {
-    const { folder, phase } = stateRef.current;
-    if (!folder || phase !== 'review' || restoring || !(await permitted(folder, update))) return;
-    const plan = selectUpdatePlan(stateRef.current);
-    if (!accepted({ type: 'updateStarted' })) return; // one update run at a time
-    const onProgress = (p: ModProgress) => dispatch({ type: 'progress', p });
-    try {
-      if (folder.writable) {
-        dispatch({ type: 'updateFinished', result: await runUpdate(plan, { folder, onProgress }) });
-      } else {
-        const { zip, fileName, result } = await buildUpdatedZip(plan, await folder.listJars(), { onProgress });
-        dispatch({ type: 'updateFinished', result, zip: { blob: zip, fileName } });
+  function update(): Promise<void> {
+    return exclusive(async () => {
+      const { folder, phase } = stateRef.current;
+      if (!folder || phase !== 'review' || !(await permitted(folder, update))) return;
+      const plan = selectUpdatePlan(stateRef.current);
+      if (!accepted({ type: 'updateStarted' })) return;
+      const { runId } = stateRef.current;
+      const onProgress = (p: ModProgress) => dispatch({ type: 'progress', runId, p });
+      try {
+        if (folder.writable) {
+          dispatch({ type: 'updateFinished', result: await runUpdate(plan, { folder, onProgress }) });
+        } else {
+          const { zip, fileName, result } = await buildUpdatedZip(plan, await folder.listJars(), { onProgress });
+          dispatch({ type: 'updateFinished', result, zip: { blob: zip, fileName } });
+        }
+      } catch {
+        dispatch({ type: 'failed', runId, message: UPDATE_FAILED });
       }
-    } catch {
-      fail(UPDATE_FAILED);
-    }
+    });
   }
 
-  async function retry(id: JarId): Promise<void> {
-    const s = stateRef.current;
-    const session = s.result?.session;
-    if (s.phase !== 'done' || !s.folder || !session || !s.failed[id] || retrying.has(id)) return;
-    const full = selectUpdatePlan(s);
-    const plan = { ...full, updates: full.updates.filter((u) => u.jar.id === id), disable: full.disable.filter((j) => j.id === id) };
-    if (plan.updates.length + plan.disable.length === 0) return;
-    retrying.add(id);
-    try {
-      if (!(await permitted(s.folder, () => retry(id)))) return;
+  function retry(id: JarId): Promise<void> {
+    return exclusive(async () => {
+      const s = stateRef.current;
+      const { folder, runId } = s;
+      const session = s.result?.session;
+      if (s.phase !== 'done' || !folder || !session || !s.failed[id]) return;
+      const full = selectUpdatePlan(s);
+      const plan = { ...full, updates: full.updates.filter((u) => u.jar.id === id), disable: full.disable.filter((j) => j.id === id) };
+      if (plan.updates.length + plan.disable.length === 0) return;
+      if (!(await permitted(folder, () => retry(id)))) return;
       let result: UpdateResult;
       try {
-        result = await runUpdate(plan, { folder: s.folder, onProgress: (p) => dispatch({ type: 'progress', p }) }, session);
+        result = await runUpdate(plan, { folder, onProgress: (p) => dispatch({ type: 'progress', runId, p }) }, session);
       } catch {
         result = { session, changes: [], failed: [{ jarId: id, error: 'write_failed' }] };
       }
-      dispatch({ type: 'retryFinished', id, result });
-    } finally {
-      retrying.delete(id);
-    }
+      dispatch({ type: 'retryFinished', runId, id, result });
+    });
   }
 
   async function restore(): Promise<void> {
     const { folder, phase } = stateRef.current;
-    if (!folder?.writable || phase === 'scanning' || phase === 'updating' || restoring || retrying.size > 0) return;
-    restoring = true;
-    try {
+    if (!folder?.writable || phase === 'scanning' || phase === 'updating') return;
+    // Assigned inside the callback; the cast stops TS narrowing it to null here.
+    let run = null as Awaited<ReturnType<typeof open>>;
+    await exclusive(async () => {
       if (!(await permitted(folder, restore))) return;
       try {
         const r = await restoreLatest(folder);
         if (r) dispatch({ type: 'restored', count: r.restored });
       } catch {
-        fail(RESTORE_FAILED);
+        folderFailed(RESTORE_FAILED);
         return;
       }
-      await scan(folder);
-    } finally {
-      restoring = false;
-    }
+      // Re-open inside the lock so the phase is already `scanning` (no update can start)
+      // when the lock is released; the read-only scan then runs outside it.
+      run = await open(folder);
+    });
+    if (run) await scanRun(folder, run);
   }
 
   async function grantAccess(): Promise<void> {
@@ -205,26 +231,31 @@ function createActions(
   }
 
   async function pick(): Promise<void> {
+    if (busy) return;
     let folder: FolderAccess | null;
     try {
       folder = await pickFolder();
     } catch {
-      fail(FOLDER_FAILED);
+      folderFailed(FOLDER_FAILED);
       return;
     }
-    if (folder) await scan(folder);
+    // Re-checked: a write may have started while the picker was open.
+    if (folder && !busy) await scan(folder);
   }
 
   async function drop(dt: DataTransfer): Promise<void> {
+    if (busy) return;
     // folderFromDrop reads the DataTransfer synchronously, before this handler yields.
     const folder = await folderFromDrop(dt).catch(() => null);
-    await scan(folder ?? createFallbackFolder([], 'dropped files'));
+    if (!busy) await scan(folder ?? createFallbackFolder([], 'dropped files'));
   }
 
   const actions: ModsyncActions = {
     pick: () => void pick(),
     drop: (dt) => void drop(dt),
-    pickFiles: (files, name) => void scan(createFallbackFolder(files, name)),
+    pickFiles: (files, name) => {
+      if (!busy) void scan(createFallbackFolder(files, name));
+    },
     setTarget: (t) => void setTarget(t),
     setCurrent: (v) => dispatch({ type: 'envOverridden', minecraft: v }),
     toggleSnapshots: () => dispatch({ type: 'toggleSnapshots' }),
@@ -236,7 +267,7 @@ function createActions(
     restore: () => void restore(),
     grantAccess: () => void grantAccess(),
     reset: () => {
-      if (!accepted({ type: 'reset' })) return;
+      if (busy || !accepted({ type: 'reset' })) return;
       scanAbort?.abort();
       jars = [];
       ids = null;
