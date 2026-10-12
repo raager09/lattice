@@ -1,0 +1,45 @@
+.scan { padding: 22px; border-bottom: 1px solid var(--line); }
+
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.count { font-family: 'Silkscreen', monospace; font-size: 13px; letter-spacing: .03em; }
+.count i { font-style: normal; color: var(--grass); display: inline-block; min-width: 2ch; text-align: right; }
+.phase { color: var(--fg-3); font-size: 12px; }
+
+.grid { display: grid; grid-template-columns: repeat(21, minmax(0, 1fr)); gap: 4px; }
+.b { position: relative; aspect-ratio: 1; background: #161616; border-radius: 2px; overflow: hidden; contain: layout paint; }
+
+/* layer 1: hashed (neutral stone) */
+.stone {
+  position: absolute; inset: 0; background: var(--stone);
+  box-shadow: inset -2px -2px 0 #0006, inset 2px 2px 0 #ffffff12;
+  opacity: 0; transform: scale(.82); will-change: transform, opacity;
+  transition: opacity 320ms var(--ease-out), transform 520ms var(--ease-out);
+}
+.hashed .stone { opacity: 1; transform: scale(1); }
+
+/* layer 2: shimmer while hashing */
+.sweep {
+  position: absolute; inset: 0; opacity: 0;
+  background: linear-gradient(100deg, transparent 20%, #ffffff30 50%, transparent 80%);
+  transform: translateX(-110%); transition: opacity 280ms var(--ease-out); will-change: transform, opacity;
+}
+.hashing .sweep, .fading .sweep { animation: sweep 1150ms linear infinite; }
+.hashing .sweep { opacity: 1; }
+@keyframes sweep { to { transform: translateX(110%); } }
+
+/* layer 3: status color */
+.f {
+  position: absolute; inset: 0; opacity: 0; transform: scale(.6); will-change: transform, opacity;
+  box-shadow: inset -2px -2px 0 #0005, inset 2px 2px 0 #ffffff26;
+  transition: opacity 360ms var(--ease-out) var(--d, 0ms), transform 680ms var(--ease-pop) var(--d, 0ms);
+}
+.up .f { background: var(--grass); }
+.np .f { background: var(--amber); }
+.ok .f { background: var(--block-current); }
+.unk .f { background: var(--dirt); }
+.done .f { opacity: 1; transform: scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep { animation-name: none !important; display: none; }
+  .stone, .f { transform: none !important; transition-property: opacity; transition-duration: 150ms; transition-delay: 0ms; }
+}
