@@ -5,6 +5,7 @@
  * and no header, is ever logged.
  */
 import { APP_NAME, APP_ORIGIN } from '../../src/brand';
+import { parseFileIdQuery, relayDownload } from './cf-download';
 
 export const CF_API = 'https://api.curseforge.com';
 export const UPSTREAM_UA = `${APP_NAME}/1.0 (+${APP_ORIGIN})`;
@@ -26,6 +27,7 @@ export type ConfiguredEnv = ProxyEnv & { apiKey: string };
 export type ErrorCode =
   | 'not_found'
   | 'forbidden'
+  | 'distribution_disallowed'
   | 'unsupported_media_type'
   | 'payload_too_large'
   | 'invalid_input'
@@ -55,15 +57,16 @@ const PREVIEW_ORIGIN = /^https:\/\/mc-mod-updater(-[a-z0-9-]+)?\.vercel\.app$/;
 const LOCAL_ORIGIN = /^http:\/\/localhost:\d{1,5}$/;
 
 /**
- * Production always passes; this project's preview URLs pass outside
- * production; localhost passes only in local development. Without an Origin,
- * only `Sec-Fetch-Site: same-origin` passes.
+ * Production always passes; this project's preview URLs pass only in preview;
+ * localhost passes only in local development. Any other `vercelEnv`, unset
+ * included, gets production rules (fail closed). Without an Origin, only
+ * `Sec-Fetch-Site: same-origin` passes.
  */
 export function isAllowedOrigin(origin: string | null, secFetchSite: string | null, vercelEnv: string | undefined): boolean {
   if (origin === null) return secFetchSite === 'same-origin';
   if (origin === APP_ORIGIN) return true;
-  if (vercelEnv !== 'production' && PREVIEW_ORIGIN.test(origin)) return true;
-  if ((vercelEnv === undefined || vercelEnv === 'development') && LOCAL_ORIGIN.test(origin)) return true;
+  if (vercelEnv === 'preview' && PREVIEW_ORIGIN.test(origin)) return true;
+  if (vercelEnv === 'development' && LOCAL_ORIGIN.test(origin)) return true;
   return false;
 }
 
@@ -254,6 +257,13 @@ export const ROUTES: Readonly<Record<string, Route>> = {
   '/api/cf/fingerprints': bulkRoute('fingerprints', '/v1/fingerprints/432', isUint32),
   '/api/cf/mods': bulkRoute('modIds', '/v1/mods', isPositiveId, { filterPcOnly: true }),
   '/api/cf/files': bulkRoute('fileIds', '/v1/mods/files', isPositiveId),
+  '/api/cf/download': {
+    method: 'GET',
+    handle: async (req, env) => {
+      const fileId = parseFileIdQuery(new URL(req.url).searchParams);
+      return fileId === null ? errorResponse(400, 'invalid_input') : relayDownload(fileId, env);
+    },
+  },
 };
 
 async function dispatch(req: Request, env: ProxyEnv, path: string): Promise<{ route: string; response: Response }> {
