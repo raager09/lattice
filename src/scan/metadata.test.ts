@@ -11,12 +11,12 @@ describe('parseMetadata', () => {
   it('parses quilt', () => {
     expect(parse(quiltJar)).toEqual({ modId: 'qsl', displayName: 'QSL', version: '9.0.0', loader: 'quilt', mcRange: '>=1.21' });
   });
-  it('prefers quilt when both fabric and quilt metadata exist', () => {
+  it('prefers fabric when both fabric and quilt metadata exist', () => {
     const jar = makeJar({
       'fabric.mod.json': '{"id":"x","version":"1"}',
       'quilt.mod.json': '{"quilt_loader":{"id":"x","version":"1"}}',
     });
-    expect(parse(jar)?.loader).toBe('quilt');
+    expect(parse(jar)?.loader).toBe('fabric');
   });
   it('parses neoforge', () => {
     expect(parse(neoforgeJar)).toEqual({ modId: 'ae2', displayName: 'Applied Energistics 2', version: '19.0.0', loader: 'neoforge', mcRange: '[1.21.1,1.21.2)' });

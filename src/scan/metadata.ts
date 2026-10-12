@@ -107,8 +107,8 @@ function parseForgeToml(text: string, loader: 'forge' | 'neoforge', entries: Rec
 
 export function parseMetadata(entries: Record<string, Uint8Array>): JarMetadata | null {
   const attempts: Array<[string, (text: string) => JarMetadata | null]> = [
-    ['quilt.mod.json', parseQuilt],
     ['fabric.mod.json', parseFabric],
+    ['quilt.mod.json', parseQuilt],
     ['META-INF/neoforge.mods.toml', (t) => parseForgeToml(t, 'neoforge', entries)],
     ['META-INF/mods.toml', (t) => parseForgeToml(t, 'forge', entries)],
   ];
