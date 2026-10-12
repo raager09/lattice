@@ -54,6 +54,11 @@ export interface ModRowProps {
   onRetry: ((id: string) => void) | null;
 }
 
+/** A CurseForge update whose author disallows third-party downloads: it can only be fetched on CurseForge. */
+function needsManualDownload(m: ResolvedMod): boolean {
+  return m.status === 'update' && m.source === 'curseforge' && m.latest !== null && m.latest.downloadUrl === null;
+}
+
 export function ModRow({ mod, selected, locked, disabling, kept, progress, delayMs, onToggle, onKeep, onRetry }: ModRowProps) {
   const name = modName(mod);
   const version = mod.current?.versionNumber ?? mod.jar.meta?.version ?? null;
@@ -111,6 +116,11 @@ export function ModRow({ mod, selected, locked, disabling, kept, progress, delay
           <button type="button" className={styles.keep} aria-label={`Keep ${mod.jar.fileName}`} aria-pressed={kept} onClick={() => onKeep(mod.duplicateKey!, mod.jar.id)}>
             Keep This One
           </button>
+        )}
+        {needsManualDownload(mod) && mod.project && (
+          <a className={styles.link} href={mod.project.pageUrl} target="_blank" rel="noreferrer">
+            Open on CurseForge<span className={styles.sr}> for {name}</span>
+          </a>
         )}
         {mod.latest && (
           <a className={styles.link} href={mod.latest.changelogUrl} target="_blank" rel="noreferrer">

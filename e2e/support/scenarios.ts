@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { cfFingerprint } from '../../src/scan/murmur2.ts';
 import { makeJar } from '../../tests/fixtures/jars.ts';
 
 /**
@@ -12,8 +13,11 @@ import { makeJar } from '../../tests/fixtures/jars.ts';
  * `variety` (7 Fabric + 3 Forge 1.20.1 jars: loader and version both mixed): sodium and lithium
  *   updates, two byte-identical copies of modmenu (Duplicate), entityculling whose only newer
  *   build is a beta, cloth-config, an unknown jar, and jei/create/journeymap for Forge.
+ * `curseforge` (4 Fabric 1.21.1 jars; use with mockCurseForge): sodium (Modrinth update),
+ *   cf-only-mod (known only to CurseForge; update 1.0.0 → 1.1.0 through /api/cf/download),
+ *   cf-locked-mod (CurseForge update whose author disallows distribution), and an unknown jar.
  */
-export type ScenarioName = 'basic' | 'variety';
+export type ScenarioName = 'basic' | 'variety' | 'curseforge';
 
 type McLoader = 'fabric' | 'forge';
 type VersionType = 'release' | 'beta' | 'alpha';
@@ -119,12 +123,43 @@ const PROJECTS: ProjectDef[] = [
   },
 ];
 
-/** A folder entry: a Modrinth build (by slug and version), or a jar Modrinth doesn't know. */
-type FolderEntry = { slug: string; version: string } | { unknown: { modId: string; name: string; version: string } };
+interface CfBuildDef { fileId: number; version: string; published: string }
+interface CfModDef { id: number; slug: string; title: string; allowDistribution: boolean; builds: CfBuildDef[] }
+
+/** Mods only CurseForge knows. The newest build is the update; builds are for Fabric 1.21.1. */
+const CF_MODS: CfModDef[] = [
+  {
+    id: 2001, slug: 'cf-only-mod', title: 'CF Only Mod', allowDistribution: true,
+    builds: [
+      { fileId: 9101, version: '1.0.0', published: '2024-09-01T12:00:00Z' },
+      { fileId: 9102, version: '1.1.0', published: '2024-11-01T12:00:00Z' },
+    ],
+  },
+  {
+    id: 2002, slug: 'cf-locked-mod', title: 'CF Locked Mod', allowDistribution: false,
+    builds: [
+      { fileId: 9201, version: '1.0.0', published: '2024-09-02T12:00:00Z' },
+      { fileId: 9202, version: '1.1.0', published: '2024-11-02T12:00:00Z' },
+    ],
+  },
+];
+const cfFileName = (m: CfModDef, b: CfBuildDef) => `${m.slug}-${b.version}.jar`;
+
+/** A folder entry: a Modrinth build, a CurseForge build (both by slug and version), or a jar neither knows. */
+type FolderEntry =
+  | { slug: string; version: string }
+  | { cf: string; version: string }
+  | { unknown: { modId: string; name: string; version: string } };
 
 const UNKNOWN_MOD: FolderEntry = { unknown: { modId: 'my_private_mod', name: 'My Private Mod', version: '1.0.0' } };
 
 const FOLDERS: Record<ScenarioName, Record<string, FolderEntry>> = {
+  curseforge: {
+    'sodium-fabric-0.6.0+mc1.21.1.jar': { slug: 'sodium', version: '0.6.0' },
+    'cf-only-mod-1.0.0.jar': { cf: 'cf-only-mod', version: '1.0.0' },
+    'cf-locked-mod-1.0.0.jar': { cf: 'cf-locked-mod', version: '1.0.0' },
+    'my-private-mod-1.0.0.jar': UNKNOWN_MOD,
+  },
   basic: {
     'sodium-fabric-0.6.0+mc1.21.1.jar': { slug: 'sodium', version: '0.6.0' },
     'iris-fabric-1.8.1+mc1.21.1.jar': { slug: 'iris', version: '1.8.1' },
@@ -177,6 +212,20 @@ export interface Catalog {
   /** Decoded cdn.modrinth.com pathname → file bytes and the project it belongs to. */
   files: Map<string, { bytes: Uint8Array; projectId: string }>;
   folders: Record<ScenarioName, Record<string, Uint8Array>>;
+  cf: CfCatalog;
+}
+
+/** The fake CurseForge API data (in CurseForge's response shapes) and the bytes behind each file id. */
+export interface CfCatalog {
+  mods: Map<number, unknown>;                  // by mod id
+  files: Map<number, CfFileJson>;              // by file id
+  bytes: Map<number, Uint8Array>;              // by file id
+  fileByFingerprint: Map<number, CfFileJson>;
+}
+export interface CfFileJson {
+  id: number; modId: number; displayName: string; fileName: string; fileDate: string; fileLength: number;
+  releaseType: 1; gameVersions: string[]; hashes: { value: string; algo: number }[];
+  fileFingerprint: number; downloadUrl: string | null; dependencies: never[];
 }
 
 const CDN = 'https://cdn.modrinth.com';
@@ -215,7 +264,8 @@ versionRange = "[${gameVersions[0]},1.21)"
 function buildCatalog(): Catalog {
   const catalog: Catalog = {
     projects: new Map(), versionsByProject: new Map(), versionBySha1: new Map(), files: new Map(),
-    folders: { basic: {}, variety: {} },
+    folders: { basic: {}, variety: {}, curseforge: {} },
+    cf: { mods: new Map(), files: new Map(), bytes: new Map(), fileByFingerprint: new Map() },
   };
   const jarBytes = new Map<string, Uint8Array>(); // versionId → bytes
 
@@ -249,11 +299,39 @@ function buildCatalog(): Catalog {
     catalog.versionsByProject.set(id, versions);
   }
 
+  const cfJars = new Map<string, Uint8Array>(); // `${slug}@${version}` → bytes
+  for (const m of CF_MODS) {
+    for (const b of m.builds) {
+      const bytes = modJar('fabric', m.slug.replaceAll('-', '_'), m.title, b.version, ['1.21.1']);
+      cfJars.set(`${m.slug}@${b.version}`, bytes);
+      const file: CfFileJson = {
+        id: b.fileId, modId: m.id, displayName: `${m.title} ${b.version}`, fileName: cfFileName(m, b),
+        fileDate: b.published, fileLength: bytes.byteLength, releaseType: 1, gameVersions: ['1.21.1', 'Fabric'],
+        hashes: [{ value: digest('sha1', bytes), algo: 1 }], fileFingerprint: cfFingerprint(bytes),
+        downloadUrl: `https://edge.forgecdn.net/files/${b.fileId}/${cfFileName(m, b)}`,
+        dependencies: [],
+      };
+      catalog.cf.files.set(b.fileId, file);
+      catalog.cf.bytes.set(b.fileId, bytes);
+      catalog.cf.fileByFingerprint.set(file.fileFingerprint, file);
+    }
+    catalog.cf.mods.set(m.id, {
+      id: m.id, name: m.title, slug: m.slug, allowModDistribution: m.allowDistribution,
+      links: { websiteUrl: `https://www.curseforge.com/minecraft/mc-mods/${m.slug}` },
+      logo: null,
+      latestFilesIndexes: m.builds.map((b) => ({
+        gameVersion: '1.21.1', fileId: b.fileId, filename: cfFileName(m, b), releaseType: 1, modLoader: 4,
+      })),
+    });
+  }
+
   for (const [scenario, folder] of Object.entries(FOLDERS) as [ScenarioName, Record<string, FolderEntry>][]) {
     for (const [fileName, entry] of Object.entries(folder)) {
       catalog.folders[scenario][fileName] = 'unknown' in entry
         ? modJar('fabric', entry.unknown.modId, entry.unknown.name, entry.unknown.version, ['1.21.1'])
-        : jarBytes.get(versionId(entry.slug, entry.version))!;
+        : 'cf' in entry
+          ? cfJars.get(`${entry.cf}@${entry.version}`)!
+          : jarBytes.get(versionId(entry.slug, entry.version))!;
     }
   }
   return catalog;
@@ -270,5 +348,5 @@ export function catalog(): Catalog {
 export function projectOfJar(scenario: ScenarioName, fileName: string): string | null {
   const entry = FOLDERS[scenario][fileName];
   if (!entry) throw new Error(`No jar ${fileName} in scenario ${scenario}`);
-  return 'unknown' in entry ? null : projectId(entry.slug);
+  return 'unknown' in entry || 'cf' in entry ? null : projectId(entry.slug);
 }
