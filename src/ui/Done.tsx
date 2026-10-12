@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import { isMigration } from '../state/store.ts';
 import buttons from './buttons.module.css';
 import { doneSummary, loaderLabel } from './format.ts';
@@ -22,7 +22,7 @@ function useObjectUrl(blob: Blob | null): string | null {
 
 /** The footer once an update has run: the summary, the loader note, and Restore or the zip. */
 export function Done() {
-  const { state, actions } = useModsync();
+  const { state, actions } = useLattice();
   const { result, zip, target } = state;
   const href = useObjectUrl(zip?.blob ?? null);
   if (!result) return null;

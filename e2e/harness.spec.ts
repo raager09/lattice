@@ -42,12 +42,12 @@ test('installFolder replaces a previous folder; readFolder lists subfolders', as
   await installFolder(page, { 'a.jar': new Uint8Array([1]) });
   await page.evaluate(async () => {
     const dir = await window.showDirectoryPicker();
-    const sub = await dir.getDirectoryHandle('.modsync-backup', { create: true });
+    const sub = await dir.getDirectoryHandle('.lattice-backup', { create: true });
     const w = await (await sub.getFileHandle('old.jar', { create: true })).createWritable();
     await w.write(new Uint8Array([2]));
     await w.close();
   });
-  expect(Object.keys(await readFolder(page)).sort()).toEqual(['.modsync-backup/old.jar', 'a.jar']);
+  expect(Object.keys(await readFolder(page)).sort()).toEqual(['.lattice-backup/old.jar', 'a.jar']);
 
   await installFolder(page, { 'b.jar': new Uint8Array([3]) });
   expect(await readFolder(page)).toEqual({ 'b.jar': sha1(new Uint8Array([3])) });

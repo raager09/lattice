@@ -3,7 +3,7 @@ import { APP_NAME, APP_ORIGIN } from './brand'
 
 describe('brand', () => {
   it('exposes the app name and origin', () => {
-    expect(APP_NAME).toBe('modsync')
-    expect(APP_ORIGIN).toBe('https://mc-mod-updater.vercel.app')
+    expect(APP_NAME).toBe('lattice')
+    expect(APP_ORIGIN).toBe('https://lattice.wtf')
   })
 })

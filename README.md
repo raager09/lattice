@@ -1,6 +1,6 @@
-# modsync
+# lattice
 
-modsync is a browser-only Minecraft mod updater. Pick your `mods` folder, review what can be updated, and apply the update in place, with a one-click Restore back to the original files.
+lattice is a browser-only Minecraft mod updater. Pick your `mods` folder, review what can be updated, and apply the update in place, with a one-click Restore back to the original files.
 
 Privacy: your jars never leave your computer. Scanning happens locally in the browser, and only hashes, fingerprints and project/version IDs are sent to Modrinth and (through a small proxy) CurseForge.
 
@@ -50,11 +50,12 @@ npx tsx scripts/record-modrinth.ts
 
 Maintainer checklist.
 
-1. **Link and deploy.** `npx vercel link` (project name `mc-mod-updater`), then `npx vercel deploy --prod`. Confirm `https://mc-mod-updater.vercel.app` shows the Idle screen and `GET /api/cf/status` returns `{"enabled":false}`.
-2. **Environment variables.** In the Vercel project settings, confirm "Automatically expose System Environment Variables" is ON. The origin check reads `VERCEL_ENV`, and treats a missing value as production.
-3. **Rate limit.** Dashboard, Firewall, Rules: rate limit on path prefix `/api/cf/`, 120 requests per 60 s per IP, fixed window, action 429. Verify with ~130 curl requests in a loop; the tail should return 429. If rate limiting is not available on the plan, add `@upstash/ratelimit` and `@upstash/redis` (server-only) in `api/_lib/cf-proxy.ts` with the same limit, a unit test that the 121st call returns 429, and record the change in the spec.
-4. **Usage alerts.** Enable Vercel usage notifications for function invocations and data transfer.
-5. **When the CurseForge key arrives.**
+1. **Link and deploy.** `npx vercel link` (project name `lattice`, so preview URLs are `lattice-*.vercel.app`, which the origin check expects), then `npx vercel deploy --prod`.
+2. **Domain.** Add `lattice.wtf` in the project's Settings → Domains and set the DNS records Vercel shows. Add `www.lattice.wtf` as a redirect to `lattice.wtf`. The proxy only accepts the exact origin `https://lattice.wtf` in production, so CurseForge works only on the apex domain, not on `lattice.vercel.app`. Confirm `https://lattice.wtf` shows the Idle screen and `GET /api/cf/status` returns `{"enabled":false}`.
+3. **Environment variables.** In the Vercel project settings, confirm "Automatically expose System Environment Variables" is ON. The origin check reads `VERCEL_ENV`, and treats a missing value as production.
+4. **Rate limit.** Dashboard, Firewall, Rules: rate limit on path prefix `/api/cf/`, 120 requests per 60 s per IP, fixed window, action 429. Verify with ~130 curl requests in a loop; the tail should return 429. If rate limiting is not available on the plan, add `@upstash/ratelimit` and `@upstash/redis` (server-only) in `api/_lib/cf-proxy.ts` with the same limit, a unit test that the 121st call returns 429, and record the change in the spec.
+5. **Usage alerts.** Enable Vercel usage notifications for function invocations and data transfer.
+6. **When the CurseForge key arrives.**
    - `npx vercel env add CF_API_KEY production`, then the same for `preview`, and redeploy.
    - Re-record the fixtures in `tests/fixtures/api/curseforge/`.
    - Add the real-jar murmur2 assertion in `src/scan/murmur2.test.ts`.

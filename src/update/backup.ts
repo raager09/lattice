@@ -1,7 +1,9 @@
+import { APP_NAME } from '../brand.ts';
 import { isSafeJarName, type FolderAccess, type RelPath } from '../files/index.ts';
 import type { Env, SourceId } from '../sources/types.ts';
 
-export const BACKUP_DIR = '.modsync-backup';
+// Derived from the brand: renaming the app after launch would orphan users' existing backups.
+export const BACKUP_DIR = `.${APP_NAME}-backup`;
 const MANIFEST = 'manifest.json';
 
 export interface ManifestChange {
@@ -12,7 +14,7 @@ export interface ManifestChange {
 }
 
 export interface Manifest {
-  app: 'modsync';
+  app: typeof APP_NAME;
   created: string;
   from: Env;
   to: Env;
@@ -39,7 +41,7 @@ export interface BackupSession {
 /** Lazy: nothing is written until the first backupFile/record call. */
 export function openBackup(folder: FolderAccess, from: Env, to: Env, now: Date): BackupSession {
   const dir: RelPath = [BACKUP_DIR, backupFolderName(now)];
-  const manifest: Manifest = { app: 'modsync', created: now.toISOString(), from, to, changes: [] };
+  const manifest: Manifest = { app: APP_NAME, created: now.toISOString(), from, to, changes: [] };
   let chain: Promise<void> = Promise.resolve();
   const backedUp = new Set<string>(); // lowercased: Windows and macOS names are case-insensitive
 
@@ -82,7 +84,7 @@ async function readManifest(folder: FolderAccess, dir: RelPath): Promise<Manifes
     if (
       parsed &&
       typeof parsed === 'object' &&
-      (parsed as Manifest).app === 'modsync' &&
+      (parsed as Manifest).app === APP_NAME &&
       Array.isArray((parsed as Manifest).changes)
     ) {
       return parsed as Manifest;
@@ -126,7 +128,7 @@ export async function restoreLatest(folder: FolderAccess): Promise<{ restored: n
     // backup bytes are safely in memory.
     const bytes = new Blob([await copy.arrayBuffer()]);
     // Never remove a `new` that isn't a plain top-level jar name: a manifest naming
-    // `.modsync-backup` (or a subfolder) would otherwise delete a whole directory tree.
+    // `.lattice-backup` (or a subfolder) would otherwise delete a whole directory tree.
     if (
       change.action === 'updated' &&
       change.new !== null &&

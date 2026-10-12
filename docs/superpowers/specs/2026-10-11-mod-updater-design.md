@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-11
 **Status:** Draft for review
-**Working name:** `modsync` (wordmark), deployed at `mc-mod-updater.vercel.app`. The name lives in one constant (`src/brand.ts`) so renaming is a one-line change.
+**Working name:** `lattice` (wordmark), deployed at `lattice.wtf`. The name lives in one constant (`src/brand.ts`) so renaming is a one-line change.
 
 ---
 
@@ -131,16 +131,16 @@ For each jar:
 - **Verification before anything touches the folder:** each download must match the expected size and hash. Modrinth files are checked with **SHA-512**. CurseForge files are checked with **SHA-1**, because CurseForge provides only SHA-1 and MD5.
 - **Swap order per mod** (old jar survives any single failure):
   1. Download and verify the new jar in memory.
-  2. Copy the old jar to `.modsync-backup/<timestamp>/`.
+  2. Copy the old jar to `.lattice-backup/<timestamp>/`.
   3. Write the new jar under its upstream filename.
   4. Remove the old jar (skipped if the filename didn't change).
 - **Migration:** mods that are Not ported are **moved to the backup folder by default**, so the game doesn't crash. A checkbox ("Disable mods that aren't ported") controls this.
-- **Backup folder:** `mods/.modsync-backup/2026-10-11T21-04-33/` uses ISO 8601 with `-` in place of `:` because Windows doesn't allow colons in names. Fabric, Quilt and modern Forge/NeoForge don't load jars from subfolders. Legacy Forge's `mods/<mcversion>/` convention can't collide with a dot-prefixed name.
+- **Backup folder:** `mods/.lattice-backup/2026-10-11T21-04-33/` uses ISO 8601 with `-` in place of `:` because Windows doesn't allow colons in names. Fabric, Quilt and modern Forge/NeoForge don't load jars from subfolders. Legacy Forge's `mods/<mcversion>/` convention can't collide with a dot-prefixed name.
 - **Manifest:** `manifest.json` in each backup folder:
 
 ```json
 {
-  "app": "modsync",
+  "app": "lattice",
   "created": "2026-10-11T21:04:33.120Z",
   "from": { "minecraft": "1.21.1", "loader": "fabric" },
   "to":   { "minecraft": "1.21.4", "loader": "fabric" },
@@ -299,7 +299,7 @@ Chosen from mockups (`.superpowers/brainstorm/…/visual-hybrid.html`, `scan-ani
 ## 7. Project layout
 
 ```
-mc-mod-updater/
+lattice/
   api/cf/[...path].ts          Edge Function proxy
   src/
     brand.ts                   name, URLs

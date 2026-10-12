@@ -1,4 +1,4 @@
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import { isMigration, selectUpdatePlan } from '../state/store.ts';
 import { BACKUP_DIR } from '../update/backup.ts';
 import buttons from './buttons.module.css';
@@ -7,7 +7,7 @@ import styles from './UpdateBar.module.css';
 
 /** The review footer: where backups go, the migration option, Restore and the primary Update button. */
 export function UpdateBar() {
-  const { state, actions } = useModsync();
+  const { state, actions } = useLattice();
   const plan = selectUpdatePlan(state);
   const updating = state.phase === 'updating';
   const writable = state.folder?.writable === true;

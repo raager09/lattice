@@ -41,7 +41,7 @@ export async function installFolder(page: Page, jars: Record<string, Uint8Array>
 
 /**
  * Every file under the OPFS `mods` folder, recursively: `/`-joined path relative to the folder
- * (e.g. `.modsync-backup/<ts>/manifest.json`) → lowercase hex SHA-1.
+ * (e.g. `.lattice-backup/<ts>/manifest.json`) → lowercase hex SHA-1.
  */
 export async function readFolder(page: Page): Promise<Record<string, string>> {
   return page.evaluate(async (folder) => {

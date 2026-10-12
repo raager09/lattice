@@ -16,7 +16,7 @@ export const FOLDER_FAILED = "Couldn't open this folder. Choose it again.";
 export const UPDATE_FAILED = "Couldn't update this folder. Check that it's still available and try again.";
 export const RESTORE_FAILED = "Couldn't restore the previous versions. Try again.";
 
-export interface ModsyncActions {
+export interface LatticeActions {
   pick(): void;
   drop(dt: DataTransfer): void;
   pickFiles(files: File[], name: string): void;
@@ -33,9 +33,9 @@ export interface ModsyncActions {
   reset(): void;
 }
 
-interface Modsync { state: State; actions: ModsyncActions }
+interface Lattice { state: State; actions: LatticeActions }
 
-const ModsyncContext = createContext<Modsync | null>(null);
+const LatticeContext = createContext<Lattice | null>(null);
 
 function createActions(
   services: Services,
@@ -43,7 +43,7 @@ function createActions(
   dispatch: (a: Action) => void,
   /** Resolves once `/api/cf/status` has been answered (and the services updated). Idempotent. */
   cfReady: () => Promise<void>,
-): { actions: ModsyncActions; dispose(): void } {
+): { actions: LatticeActions; dispose(): void } {
   let scanAbort: AbortController | null = null;
   // Per-folder data the reducer doesn't hold: the ordered scan results and the identification
   // from the shared Modrinth source's most recent identify() (latest() must only see that one).
@@ -265,7 +265,7 @@ function createActions(
     if (!busy) await scan(folder ?? createFallbackFolder([], 'dropped files'));
   }
 
-  const actions: ModsyncActions = {
+  const actions: LatticeActions = {
     pick: () => void pick(),
     drop: (dt) => void drop(dt),
     pickFiles: (files, name) => {
@@ -291,7 +291,7 @@ function createActions(
   return { actions, dispose: () => scanAbort?.abort() };
 }
 
-export function ModsyncProvider({ children }: { children: ReactNode }) {
+export function LatticeProvider({ children }: { children: ReactNode }) {
   const [state, reactDispatch] = useReducer(reducer, initialState);
   // Mirrors the reducer synchronously so async actions can read the state their dispatch produced
   // (the new runId, whether an action was accepted). Same pure reducer, same action order.
@@ -328,11 +328,11 @@ export function ModsyncProvider({ children }: { children: ReactNode }) {
   }, [updating]);
 
   const value = useMemo(() => ({ state, actions: controller.actions }), [state, controller]);
-  return <ModsyncContext.Provider value={value}>{children}</ModsyncContext.Provider>;
+  return <LatticeContext.Provider value={value}>{children}</LatticeContext.Provider>;
 }
 
-export function useModsync(): Modsync {
-  const ctx = useContext(ModsyncContext);
-  if (!ctx) throw new Error('useModsync must be used inside <ModsyncProvider>');
+export function useLattice(): Lattice {
+  const ctx = useContext(LatticeContext);
+  if (!ctx) throw new Error('useLattice must be used inside <LatticeProvider>');
   return ctx;
 }

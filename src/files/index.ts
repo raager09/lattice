@@ -33,7 +33,7 @@ export function isModJarName(name: string): boolean {
 /**
  * A plain top-level mod jar name that is safe to write, remove or restore: no path
  * separators, NUL or control characters, and no leading dot (so never `.`, `..` or
- * `.modsync-backup`).
+ * `.lattice-backup`).
  */
 export function isSafeJarName(name: string): boolean {
   return isModJarName(name) && !name.startsWith('.') && !/[/\\\x00-\x1f\x7f]/.test(name);

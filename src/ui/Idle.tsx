@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import { canDropFolders } from '../files/index.ts';
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import buttons from './buttons.module.css';
 import styles from './Idle.module.css';
 
@@ -12,7 +12,7 @@ interface IdleProps {
 }
 
 export function Idle({ onChooseFolder, onChooseFiles }: IdleProps) {
-  const { state } = useModsync();
+  const { state } = useLattice();
   return (
     <main className={styles.idle}>
       <div>
@@ -34,7 +34,7 @@ export function Idle({ onChooseFolder, onChooseFiles }: IdleProps) {
 }
 
 function DropZone() {
-  const { actions } = useModsync();
+  const { actions } = useLattice();
   const [over, setOver] = useState(false);
 
   function dragOver(e: DragEvent<HTMLDivElement>): void {

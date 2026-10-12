@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 import { filterByTab, selectCounts, selectUpdatePlan, type Tab } from '../state/store.ts';
 import { Done } from './Done.tsx';
 import { GrantAccess } from './GrantAccess.tsx';
@@ -30,7 +30,7 @@ function waveDuration(count: number): number {
 
 /** Scan grid, then (after the wave settles) the summary strip and the mod list. Remounted per run. */
 function ReviewRun({ tab, onTab, staggered }: { tab: Tab; onTab(t: Tab): void; staggered: boolean }) {
-  const { state } = useModsync();
+  const { state } = useLattice();
   const [stage, setStage] = useState<Stage>('grid');
   const resolved = state.mods !== null;
 
@@ -81,7 +81,7 @@ function ReviewRun({ tab, onTab, staggered }: { tab: Tab; onTab(t: Tab): void; s
 }
 
 export function Review() {
-  const { state } = useModsync();
+  const { state } = useLattice();
   const [tab, setTab] = useState<Tab>(() => readTab(location.search));
   // Only the first listing staggers; switching tabs shouldn't replay it.
   const [staggered, setStaggered] = useState(true);

@@ -1,6 +1,6 @@
 import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import { supportsFsAccess } from '../files/index.ts';
-import { useModsync } from '../state/controller.tsx';
+import { useLattice } from '../state/controller.tsx';
 
 type PickerKind = 'folder' | 'files';
 
@@ -21,7 +21,7 @@ function folderName(files: File[]): string {
 
 /** Opens pickers from click handlers, so the browser sees a user gesture. */
 export function usePickers(): Pickers {
-  const { actions } = useModsync();
+  const { actions } = useLattice();
   const folderInput = useRef<HTMLInputElement>(null);
   const filesInput = useRef<HTMLInputElement>(null);
   const last = useRef<PickerKind>('folder');

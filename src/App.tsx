@@ -1,5 +1,5 @@
 import { isSupportedBrowser } from './files/index.ts';
-import { RESTORE_FAILED, UPDATE_FAILED, useModsync } from './state/controller.tsx';
+import { RESTORE_FAILED, UPDATE_FAILED, useLattice } from './state/controller.tsx';
 import { Banner } from './ui/Banner.tsx';
 import { Idle } from './ui/Idle.tsx';
 import { Review } from './ui/Review.tsx';
@@ -18,7 +18,7 @@ export default function App() {
 }
 
 function Screens() {
-  const { state, actions } = useModsync();
+  const { state, actions } = useLattice();
   const pickers = usePickers();
   // Try Again repeats what failed: a failed update or restore runs again on the open folder;
   // anything else (opening, scanning, looking up) goes back through the last picker.
