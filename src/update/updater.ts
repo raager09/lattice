@@ -138,21 +138,26 @@ export async function runUpdate(
     onProgress?.({ jarId, state: 'failed', error });
   };
 
-  let chain: Promise<void> = Promise.resolve();
-  const serially = (job: () => Promise<void>): Promise<void> => {
+  let chain: Promise<unknown> = Promise.resolve();
+  const serially = <T>(job: () => Promise<T>): Promise<T> => {
     const run = chain.then(job);
     chain = run.catch(() => undefined);
     return run;
   };
 
-  // Every top-level entry (files and folders), plus every name this run will write.
-  // Windows and macOS filesystems are case-insensitive, so names are compared case-insensitively.
-  const taken = (await folder.list([])).map((e) => e.name);
+  // Every top-level entry (files and folders) except the jars this run disables, plus every name
+  // this run will write. Windows and macOS filesystems are case-insensitive, so names are compared
+  // case-insensitively.
+  const disabling = new Set(plan.disable.map((jar) => jar.fileName));
+  const taken = (await folder.list([])).map((e) => e.name).filter((name) => !disabling.has(name));
   const conflicts = (next: string, old: string) =>
     taken.some((name) => name !== old && name.toLowerCase() === next.toLowerCase());
 
-  const disables = plan.disable.map((jar) =>
-    serially(async () => {
+  // Disables are queued first, so each one has finished before any swap that reuses its name.
+  // Resolves to whether the jar's name is free now (backed up and removed).
+  const freed = new Map<string, Promise<boolean>>();
+  for (const jar of plan.disable) {
+    const done = serially(async () => {
       const change: ManifestChange = { action: 'disabled', old: jar.fileName, new: null, source: null };
       try {
         await backup.backupFile(jar.fileName);
@@ -160,11 +165,14 @@ export async function runUpdate(
         changes.push(change);
         await folder.remove([jar.fileName]);
         onProgress?.({ jarId: jar.id, state: 'done' });
+        return true;
       } catch {
         fail(jar.id, 'write_failed');
+        return false;
       }
-    }),
-  );
+    });
+    freed.set(jar.fileName.toLowerCase(), done.then((ok) => ok, () => false));
+  }
 
   const queue: UpdatePlan['updates'] = [];
   for (const update of plan.updates) {
@@ -185,6 +193,11 @@ export async function runUpdate(
       const next = build.fileName;
       const change: ManifestChange = { action: 'updated', old, new: next, source: build.source };
       const renamed = next.toLowerCase() !== old.toLowerCase();
+      // A disabled jar that still holds this name must not be overwritten (it may have no backup).
+      if ((await freed.get(next.toLowerCase())) === false) {
+        fail(jar.id, 'name_conflict');
+        return;
+      }
       let writing = false;
       try {
         await backup.backupFile(old);
@@ -205,7 +218,7 @@ export async function runUpdate(
       } catch {
         // Step 3 or 4 failed: a partial or duplicate `next` beside `old` would make the game
         // load the mod twice (or a broken jar) and make Retry hit name_conflict forever.
-        // Step 0 proved `next` was free, so removing it is safe; keep it if `old` is gone.
+        // Step 0 proved `next` was free (or freed by a disable), so removing it is safe; keep it if `old` is gone.
         if (writing && renamed) {
           try {
             if (await folder.read([old])) await folder.remove([next]);
@@ -228,6 +241,6 @@ export async function runUpdate(
     }
     await swap(update, blob);
   });
-  await Promise.all([...disables, downloads]);
+  await Promise.all([...freed.values(), downloads]);
   return { session: backup, changes, failed };
 }

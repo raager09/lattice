@@ -534,6 +534,40 @@ describe('runUpdate', () => {
     expect(topJars(snap)).toEqual(['a-2.jar', 'b-2.jar']);
   });
 
+  it('updates a kept duplicate to the name of the duplicate it disables', async () => {
+    const folder = createMemoryFolder({ 'sodium-0.5.jar': 'S5', 'sodium-0.6.jar': 'S6 old' });
+    const b = build('Sodium-0.6.jar', 'S6 new');
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('sodium-0.5.jar'), build: b }], disable: [jar('sodium-0.6.jar')] },
+      { folder, fetch: serve([b, 'S6 new']), now: () => now },
+    );
+    expect(result.failed).toEqual([]);
+    const snap = folder.snapshot();
+    expect(topJars(snap)).toEqual(['Sodium-0.6.jar']);
+    expect(dec(snap['Sodium-0.6.jar'])).toBe('S6 new');
+    expect(dec(snap[`${BACKUP}/sodium-0.5.jar`])).toBe('S5');
+    expect(dec(snap[`${BACKUP}/sodium-0.6.jar`])).toBe('S6 old');
+  });
+
+  it('fails the update instead of overwriting a jar whose disable failed', async () => {
+    const folder = createMemoryFolder(
+      { 'sodium-0.5.jar': 'S5', 'sodium-0.6.jar': 'S6 old' },
+      { failOn: (op, p) => op === 'write' && pathIs(p, `${BACKUP}/sodium-0.6.jar`) },
+    );
+    const b = build('sodium-0.6.jar', 'S6 new');
+    const result = await runUpdate(
+      { from, to, updates: [{ jar: jar('sodium-0.5.jar'), build: b }], disable: [jar('sodium-0.6.jar')] },
+      { folder, fetch: serve([b, 'S6 new']), now: () => now },
+    );
+    expect(result.failed).toEqual(expect.arrayContaining([
+      { jarId: 'sodium-0.6.jar', error: 'write_failed' },
+      { jarId: 'sodium-0.5.jar', error: 'name_conflict' },
+    ]));
+    const snap = folder.snapshot();
+    expect(dec(snap['sodium-0.5.jar'])).toBe('S5');
+    expect(dec(snap['sodium-0.6.jar'])).toBe('S6 old');
+  });
+
   it('reports disable failures as write_failed', async () => {
     const folder = createMemoryFolder(
       { 'd.jar': 'D' },
