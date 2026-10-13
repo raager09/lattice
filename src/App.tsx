@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import { isSupportedBrowser } from './files/index.ts';
 import { RESTORE_FAILED, UPDATE_FAILED, useLattice } from './state/controller.tsx';
 import { Banner } from './ui/Banner.tsx';
@@ -13,6 +14,7 @@ export default function App() {
     <>
       <TopBar />
       {isSupportedBrowser() ? <Screens /> : <Unsupported />}
+      <Analytics />
     </>
   );
 }
