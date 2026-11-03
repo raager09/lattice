@@ -280,3 +280,33 @@ test.describe('without the File System Access API', () => {
     expect((await download).suggestedFilename()).toMatch(/^mods-updated-.+\.zip$/);
   });
 });
+
+test('a disabled jar is listed unselected, updates as disabled, and Restore brings it back', async ({ page }) => {
+  const OLD = 'lithium-fabric-0.13.0.jar';
+  const mock = await mockModrinth(page, { scenario: 'basic' });
+  const jars = Object.fromEntries(Object.entries(mock.jars).map(([name, bytes]) => [name === OLD ? `${OLD}.disabled` : name, bytes]));
+  await installFolder(page, jars);
+  const start = await readFolder(page);
+  await page.getByRole('button', { name: 'Choose Mods Folder' }).click();
+  await expect(page.locator('[data-row]')).toHaveCount(7, { timeout: 10_000 });
+
+  const lithium = row(page, 'Lithium');
+  await expect(lithium).toContainText('Disabled');
+  await expect(lithium).toContainText(`${OLD}.disabled`);
+  await expect(lithium).toContainText('Update');
+  await expect(lithium.getByRole('checkbox')).not.toBeChecked();
+  await expect(updateBar(page).getByRole('button', { name: 'Update 2 Mods' })).toBeEnabled();
+
+  await lithium.getByRole('checkbox').check();
+  await updateBar(page).getByRole('button', { name: 'Update 3 Mods' }).click();
+  await expect(done(page)).toContainText('3 updated · 0 disabled');
+
+  const files = topLevel(await readFolder(page));
+  expect(files['lithium-fabric-0.14.3.jar.disabled']).toBeDefined();
+  expect(files['lithium-fabric-0.14.3.jar']).toBeUndefined();
+  expect(files[`${OLD}.disabled`]).toBeUndefined();
+
+  await done(page).getByRole('button', { name: 'Restore Previous Versions' }).click();
+  await expect(page.getByRole('status').getByText('Restored 3 files from the last update.')).toBeVisible();
+  await expect.poll(async () => readFolder(page)).toEqual(start);
+});

@@ -1,3 +1,4 @@
+import { isDisabledJarName } from '../files/names';
 import type { JarId, ScannedJar } from '../sources/types';
 
 export interface ScanCallbacks {
@@ -13,7 +14,10 @@ export function poolSize(hc?: number): number {
 }
 
 function failed(file: File): ScannedJar {
-  return { id: file.name, fileName: file.name, size: file.size, sha1: '', cfFingerprint: 0, meta: null };
+  return {
+    id: file.name, fileName: file.name, size: file.size, sha1: '', cfFingerprint: 0, meta: null,
+    disabled: isDisabledJarName(file.name),
+  };
 }
 
 let createWorker = (): Worker => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });

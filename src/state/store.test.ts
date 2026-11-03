@@ -24,7 +24,7 @@ function file(name: string): File {
   return new File([new Uint8Array([1])], name);
 }
 function jar(id: string): ScannedJar {
-  return { id, fileName: id, size: 1, sha1: `sha-${id}`, cfFingerprint: 0, meta: null };
+  return { id, fileName: id, size: 1, sha1: `sha-${id}`, cfFingerprint: 0, meta: null, disabled: id.endsWith('.jar.disabled') };
 }
 function build(id: string, extra: Partial<BuildRef> = {}): BuildRef {
   return {
@@ -38,7 +38,7 @@ function mod(id: string, status: Status, extra: Partial<ResolvedMod> = {}): Reso
     jar: jar(id), status, source: status === 'unknown' ? null : 'modrinth', project: null,
     current: status === 'unknown' ? null : build(`${id}-old`),
     latest: status === 'update' || status === 'current' ? build(`${id}-new`) : null,
-    prerelease: false, duplicate: false, duplicateKey: null, missingDeps: [], ...extra,
+    prerelease: false, duplicate: false, duplicateKey: null, duplicateOfEnabled: false, missingDeps: [], ...extra,
   };
 }
 
@@ -120,6 +120,15 @@ describe('reducer', () => {
     expect(s.mods).toBe(mods);
     expect(s.selected['up.jar']).toBe(true);
     for (const id of ['blocked.jar', 'cur.jar', 'np.jar', 'unk.jar']) expect(s.selected[id] ?? false).toBe(false);
+  });
+
+  it('resolved leaves disabled jars unselected, but they can be toggled on', () => {
+    const mods = [mod('on.jar', 'update'), mod('off.jar.disabled', 'update')];
+    const s = reviewed(mods);
+    expect(s.selected['on.jar']).toBe(true);
+    expect(s.selected['off.jar.disabled'] ?? false).toBe(false);
+    const toggled = reducer(s, { type: 'toggle', id: 'off.jar.disabled' });
+    expect(selectUpdatePlan(toggled).updates.map((u) => u.jar.id)).toEqual(['on.jar', 'off.jar.disabled']);
   });
 
   it('targetChanged keeps jars and order, marks every block hashed and starts a new lookup', () => {
@@ -331,6 +340,11 @@ describe('selectUpdatePlan', () => {
     expect(plan.disable).toEqual([mods[1].jar]);
     expect(plan.to).toEqual({ minecraft: '1.21.4', loader: 'fabric' });
     expect(selectUpdatePlan(reducer(s, { type: 'setDisableNotPorted', value: false })).disable).toEqual([]);
+  });
+
+  it('does not move an already disabled not-ported jar aside during a migration', () => {
+    const mods = [mod('np.jar', 'not_ported'), mod('off.jar.disabled', 'not_ported')];
+    expect(selectUpdatePlan(migrated(mods)).disable).toEqual([mods[0].jar]);
   });
 
   it('never disables not-ported jars when not migrating', () => {

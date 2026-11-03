@@ -93,7 +93,10 @@ export function detectEnvironment(
   mr: Map<JarId, Identified>,
   versions: GameVersion[],
 ): DetectedEnv {
-  const l = detectLoader(jars);
-  const m = detectMinecraft(jars, mr, versions);
+  // Disabled jars aren't loaded, so they say nothing about what the instance runs.
+  const enabled = jars.filter((j) => !j.disabled);
+  const ids = new Set(enabled.map((j) => j.id));
+  const l = detectLoader(enabled);
+  const m = detectMinecraft(enabled, new Map([...mr].filter(([id]) => ids.has(id))), versions);
   return { loader: l.loader, minecraft: m.minecraft, mixed: l.mixed || m.mixed };
 }

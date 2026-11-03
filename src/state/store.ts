@@ -102,7 +102,10 @@ export function reducer(s: State, a: Action): State {
         mods: a.mods,
         cf: a.cf,
         hasBackup: a.hasBackup,
-        selected: Object.fromEntries(a.mods.filter(isDownloadableUpdate).map((m) => [m.jar.id, true])),
+        // Disabled jars start unselected: updating one is rarely what someone turning it off wanted.
+        selected: Object.fromEntries(
+          a.mods.filter((m) => isDownloadableUpdate(m) && !m.jar.disabled).map((m) => [m.jar.id, true]),
+        ),
       };
     case 'targetChanged':
       // No folder to look up (idle), or the plan is in flight or already applied.
@@ -199,7 +202,7 @@ export function selectUpdatePlan(s: State): UpdatePlan {
 
   const disable = mods
     .filter((m) => {
-      if (migrating && s.disableNotPorted && m.status === 'not_ported') return true;
+      if (migrating && s.disableNotPorted && m.status === 'not_ported' && !m.jar.disabled) return true;
       const kept = m.duplicateKey !== null ? s.keep[m.duplicateKey] : undefined;
       return kept !== undefined && kept !== m.jar.id;
     })

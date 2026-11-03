@@ -68,7 +68,12 @@ test('journey: without the File System Access API, a picked folder updates to a 
 
     await page.goto('/');
     await page.locator('input[type=file][webkitdirectory]').setInputFiles(mods);
-    await expect(page.locator('[data-row]')).toHaveCount(7, { timeout: 10_000 });
+    await expect(page.locator('[data-row]')).toHaveCount(8, { timeout: 10_000 });
+    // A disabled copy of an enabled mod is listed and flagged, but left alone.
+    const copy = page.locator('[data-row]').filter({ hasText: 'x.jar.disabled' });
+    await expect(copy).toContainText('Disabled');
+    await expect(copy).toContainText('Also installed enabled');
+    await expect(copy.getByRole('checkbox')).not.toBeChecked();
 
     await updateBar(page).getByRole('button', { name: 'Update 3 Mods' }).click();
     await expect(done(page)).toContainText('3 updated · 0 disabled');
@@ -79,7 +84,7 @@ test('journey: without the File System Access API, a picked folder updates to a 
 
     const entries = unzipSync(new Uint8Array(readFileSync(zipPath)));
     const unchanged = Object.keys(jars).filter((j) => !OLD_JARS.includes(j));
-    expect(Object.keys(entries).sort()).toEqual([...unchanged, ...NEW_JARS, 'CHANGES.txt'].sort());
+    expect(Object.keys(entries).sort()).toEqual([...unchanged, ...NEW_JARS, 'x.jar.disabled', 'CHANGES.txt'].sort());
 
     const built = new Map([...catalog().files].map(([path, f]) => [decodeURIComponent(path.split('/').at(-1)!), f.bytes]));
     for (const name of NEW_JARS) expect(sha1(entries[name])).toBe(sha1(built.get(name)!));

@@ -4,7 +4,10 @@ export type JarId = string; // the jar's file name; unique among a folder's top-
 export type Channel = 'release' | 'all'; // 'all' = release + beta + alpha
 
 export interface JarMetadata { modId: string; displayName: string; version: string; loader: Loader; mcRange: string | null }
-export interface ScannedJar { id: JarId; fileName: string; size: number; sha1: string; cfFingerprint: number; meta: JarMetadata | null }
+export interface ScannedJar {
+  id: JarId; fileName: string; size: number; sha1: string; cfFingerprint: number; meta: JarMetadata | null;
+  disabled: boolean;        // `.jar.disabled`: present but not loaded by the game
+}
 export interface Env { minecraft: string; loader: Loader }
 export interface DetectedEnv extends Env { mixed: boolean }
 export interface Target extends Env { channel: Channel }
@@ -36,5 +39,6 @@ export interface ResolvedMod {
   prerelease: boolean;      // latest !== null && latest.releaseType !== 'release'
   duplicate: boolean;
   duplicateKey: string | null;
+  duplicateOfEnabled: boolean; // a disabled jar whose mod is also installed enabled
   missingDeps: Dependency[];
 }

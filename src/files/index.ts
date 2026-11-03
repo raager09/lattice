@@ -1,6 +1,11 @@
 import { createFsAccessFolder } from './fs-access.ts';
 import { createFallbackFolder } from './fallback.ts';
 
+export {
+  DISABLED_SUFFIX, isDisabledJarName, isModJarName, isSafeJarName, isSafeModFileName, nameForms,
+} from './names.ts';
+import { isModJarName } from './names.ts';
+
 export type RelPath = string[];
 
 export class ReadOnlyFolderError extends Error {
@@ -24,19 +29,6 @@ export interface FolderAccess {
   list(path: RelPath): Promise<{ name: string; kind: 'file' | 'directory' }[]>;
   /** Query, then request; the fallback always resolves true. */
   ensurePermission(): Promise<boolean>;
-}
-
-export function isModJarName(name: string): boolean {
-  return name.length > '.jar'.length && name.toLowerCase().endsWith('.jar');
-}
-
-/**
- * A plain top-level mod jar name that is safe to write, remove or restore: no path
- * separators, NUL or control characters, and no leading dot (so never `.`, `..` or
- * `.lattice-backup`).
- */
-export function isSafeJarName(name: string): boolean {
-  return isModJarName(name) && !name.startsWith('.') && !/[/\\\x00-\x1f\x7f]/.test(name);
 }
 
 export function supportsFsAccess(): boolean {

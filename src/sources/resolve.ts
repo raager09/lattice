@@ -79,16 +79,26 @@ export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | nul
   // still pair up when one copy's newest build is on CurseForge and the other's on Modrinth.
   const keys = jars.map((jar) => keyOf(jar, mr.identified.get(jar.id) ?? cf?.identified.get(jar.id) ?? null));
 
+  // Only enabled jars pair up as duplicates: a disabled copy next to an enabled one isn't loaded,
+  // so it is flagged on its own row instead of asking which one to keep.
   const keyCounts = new Map<string, number>();
-  for (const k of keys) if (k) keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
+  const enabledKeys = new Set<string>();
+  jars.forEach((jar, i) => {
+    const k = keys[i];
+    if (!k || jar.disabled) return;
+    keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
+    enabledKeys.add(k);
+  });
 
   const installedMrProjects = new Set<string>();
-  for (const id of mr.identified.values()) installedMrProjects.add(id.project.id);
+  for (const [jarId, id] of mr.identified) {
+    if (!jars.find((j) => j.id === jarId)?.disabled) installedMrProjects.add(id.project.id);
+  }
 
   return jars.map((jar, i) => {
     const p = picks[i];
     const key = keys[i];
-    const duplicate = key !== null && (keyCounts.get(key) ?? 0) >= 2;
+    const duplicate = key !== null && !jar.disabled && (keyCounts.get(key) ?? 0) >= 2;
     const missingDeps: Dependency[] =
       p.status === 'update' && p.source === 'modrinth' && p.latest
         ? p.latest.requires.filter((d) => !installedMrProjects.has(d.projectId))
@@ -103,6 +113,7 @@ export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | nul
       prerelease: p.latest !== null && p.latest.releaseType !== 'release',
       duplicate,
       duplicateKey: duplicate ? key : null,
+      duplicateOfEnabled: jar.disabled && key !== null && enabledKeys.has(key),
       missingDeps,
     };
   });

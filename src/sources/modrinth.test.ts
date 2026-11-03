@@ -19,7 +19,7 @@ const DEPS = depsFx as any[];
 const slugs = Object.keys(hashes) as (keyof typeof hashes)[];
 
 const jar = (id: string, sha1: string): ScannedJar =>
-  ({ id, fileName: id, size: 1, sha1, cfFingerprint: 0, meta: null });
+  ({ id, fileName: id, size: 1, sha1, cfFingerprint: 0, meta: null, disabled: false });
 const jars = slugs.map((s) => jar(`${s}.jar`, hashes[s]));
 
 const primary = (v: any) => v.files.find((f: any) => f.primary) ?? v.files[0];

@@ -4,8 +4,10 @@ import { backupFolderName, type ManifestChange } from '../update/backup.ts';
 import {
   DEFAULT_CONCURRENCY,
   downloadVerified,
+  nameConflicts,
   runPool,
   UpdateFailure,
+  writtenName,
   type DownloadTimeouts,
   type ModProgress,
   type UpdateError,
@@ -74,13 +76,11 @@ export async function buildUpdatedZip(
 
   const disabled = new Set(plan.disable.map((j) => j.fileName));
   const taken = files.filter((f) => !disabled.has(f.name)).map((f) => f.name);
-  const conflicts = (next: string, old: string) =>
-    taken.some((name) => name !== old && name.toLowerCase() === next.toLowerCase());
 
   const queue: UpdatePlan['updates'] = [];
   for (const update of plan.updates) {
-    const next = update.build.fileName;
-    if (!isSafeJarName(next) || conflicts(next, update.jar.fileName)) {
+    const next = writtenName(update);
+    if (!isSafeJarName(update.build.fileName) || nameConflicts(taken, next, update.jar.fileName)) {
       fail(update.jar.id, 'name_conflict');
     } else {
       taken.push(next);
@@ -104,7 +104,7 @@ export async function buildUpdatedZip(
   const replaced = new Set(succeeded.map((u) => u.jar.fileName));
   const changes: ManifestChange[] = [
     ...succeeded.map((u): ManifestChange => ({
-      action: 'updated', old: u.jar.fileName, new: u.build.fileName, source: u.build.source,
+      action: 'updated', old: u.jar.fileName, new: writtenName(u), source: u.build.source,
     })),
     ...plan.disable.map((jar): ManifestChange => ({ action: 'disabled', old: jar.fileName, new: null, source: null })),
   ];
@@ -137,7 +137,7 @@ export async function buildUpdatedZip(
     if (disabled.has(f.name) || replaced.has(f.name)) continue;
     addEntry(new ZipPassThrough(f.name), new Uint8Array(await f.arrayBuffer()));
   }
-  for (const u of succeeded) addEntry(new ZipPassThrough(u.build.fileName), downloaded.get(u)!);
+  for (const u of succeeded) addEntry(new ZipPassThrough(writtenName(u)), downloaded.get(u)!);
   addEntry(new ZipPassThrough('CHANGES.txt'), new TextEncoder().encode(lines.map((l) => `${l}\n`).join('')));
   zip.end();
   if (zipError) throw zipError;

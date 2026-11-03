@@ -9,10 +9,10 @@ const versions: GameVersion[] = [
 ];
 
 let n = 0;
-function jar(loader: Loader | null, mcRange: string | null = null): ScannedJar {
-  const id = `m${n++}.jar`;
+function jar(loader: Loader | null, mcRange: string | null = null, disabled = false): ScannedJar {
+  const id = `m${n++}.jar${disabled ? '.disabled' : ''}`;
   return {
-    id, fileName: id, size: 1, sha1: id, cfFingerprint: 0,
+    id, fileName: id, size: 1, sha1: id, cfFingerprint: 0, disabled,
     meta: loader ? { modId: id, displayName: id, version: '1', loader, mcRange } : null,
   };
 }
@@ -111,5 +111,23 @@ describe('detectEnvironment fallback (no identified jars)', () => {
     const snap: GameVersion = { version: '25w01a', type: 'snapshot', date: '2025-01-01', major: false };
     const env = detectEnvironment([jar('fabric', '>=9.9')], new Map(), [snap, ...versions]);
     expect(env).toEqual({ loader: 'fabric', minecraft: '1.21.1', mixed: true });
+  });
+});
+
+describe('detectEnvironment with disabled jars', () => {
+  it('ignores disabled jars for the loader', () => {
+    const on = [jar('fabric', '1.21.1'), jar('fabric', '1.21.1')];
+    const off = [jar('forge', '1.20.1', true), jar('forge', '1.20.1', true), jar('forge', '1.20.1', true)];
+    expect(detectEnvironment([...on, ...off], new Map(), versions)).toEqual({ loader: 'fabric', minecraft: '1.21.1', mixed: false });
+  });
+
+  it("ignores disabled jars' Modrinth versions for Minecraft", () => {
+    const on = [jar('fabric'), jar('fabric')];
+    const off = [jar('fabric', null, true), jar('fabric', null, true), jar('fabric', null, true)];
+    const mr = new Map([
+      ...on.map((j) => [j.id, ident(['1.21.1'])] as const),
+      ...off.map((j) => [j.id, ident(['1.20.1'])] as const),
+    ]);
+    expect(detectEnvironment([...on, ...off], mr, versions)).toMatchObject({ minecraft: '1.21.1', mixed: false });
   });
 });

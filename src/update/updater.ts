@@ -1,4 +1,4 @@
-import { isSafeJarName, type FolderAccess } from '../files/index.ts';
+import { DISABLED_SUFFIX, isSafeJarName, nameForms, type FolderAccess } from '../files/index.ts';
 import { fetchWithRetry, untilAborted } from '../net/http.ts';
 import type { BuildRef, Env, JarId, ScannedJar } from '../sources/types.ts';
 import { openBackup, type BackupSession, type ManifestChange } from './backup.ts';
@@ -45,6 +45,21 @@ export interface UpdaterDeps {
 }
 
 export const DEFAULT_CONCURRENCY = 6;
+
+/** The name an update writes: the upstream name, kept disabled when the old jar was. */
+export function writtenName({ jar, build }: UpdatePlan['updates'][number]): string {
+  return jar.disabled ? build.fileName + DISABLED_SUFFIX : build.fileName;
+}
+
+/**
+ * Whether `next` would clash with a name in `taken` other than `old`. `x.jar` and `x.jar.disabled`
+ * hold the same name (enabling one would collide with the other), and Windows and macOS
+ * filesystems are case-insensitive, so both spellings are compared case-insensitively.
+ */
+export function nameConflicts(taken: string[], next: string, old: string): boolean {
+  const forms = nameForms(next).map((n) => n.toLowerCase());
+  return taken.some((name) => name !== old && forms.includes(name.toLowerCase()));
+}
 
 /** Runs `job` over `items` with at most `concurrency` in flight. */
 export async function runPool<T>(items: T[], concurrency: number, job: (item: T) => Promise<void>): Promise<void> {
@@ -215,12 +230,9 @@ export async function runUpdate(
   };
 
   // Every top-level entry (files and folders) except the jars this run disables, plus every name
-  // this run will write. Windows and macOS filesystems are case-insensitive, so names are compared
-  // case-insensitively.
+  // this run will write.
   const disabling = new Set(plan.disable.map((jar) => jar.fileName));
   const taken = (await folder.list([])).map((e) => e.name).filter((name) => !disabling.has(name));
-  const conflicts = (next: string, old: string) =>
-    taken.some((name) => name !== old && name.toLowerCase() === next.toLowerCase());
 
   // Disables are queued first, so each one has finished before any swap that reuses its name.
   // Resolves to whether the jar's name is free now (backed up and removed).
@@ -245,9 +257,9 @@ export async function runUpdate(
 
   const queue: UpdatePlan['updates'] = [];
   for (const update of plan.updates) {
-    const next = update.build.fileName;
+    const next = writtenName(update);
     // Upstream names are untrusted: only a plain top-level jar name may be written.
-    if (!isSafeJarName(next) || conflicts(next, update.jar.fileName)) {
+    if (!isSafeJarName(update.build.fileName) || nameConflicts(taken, next, update.jar.fileName)) {
       fail(update.jar.id, 'name_conflict');
     }
     else {
@@ -256,14 +268,17 @@ export async function runUpdate(
     }
   }
 
-  const swap = ({ jar, build }: UpdatePlan['updates'][number], blob: Blob) =>
+  const swap = (update: UpdatePlan['updates'][number], blob: Blob) =>
     serially(async () => {
+      const { jar, build } = update;
       const old = jar.fileName;
-      const next = build.fileName;
+      const next = writtenName(update);
       const change: ManifestChange = { action: 'updated', old, new: next, source: build.source };
       const renamed = next.toLowerCase() !== old.toLowerCase();
-      // A disabled jar that still holds this name must not be overwritten (it may have no backup).
-      if ((await freed.get(next.toLowerCase())) === false) {
+      // A jar this run disables that still holds either form of the name must not be overwritten
+      // or shadowed (it may have no backup).
+      const held = await Promise.all(nameForms(next).map((n) => freed.get(n.toLowerCase())));
+      if (held.includes(false)) {
         fail(jar.id, 'name_conflict');
         return;
       }

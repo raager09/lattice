@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canDropFolders, folderFromDrop, isModJarName, isSafeJarName, ReadOnlyFolderError } from './index.ts';
+import {
+  canDropFolders, folderFromDrop, isDisabledJarName, isModJarName, isSafeJarName, isSafeModFileName, nameForms, ReadOnlyFolderError,
+} from './index.ts';
 import { createFallbackFolder } from './fallback.ts';
 import { createMemoryFolder } from '../../tests/support/memory-folder.ts';
 
@@ -16,10 +18,36 @@ describe('isModJarName', () => {
     expect(isModJarName('a.jar')).toBe(true);
     expect(isModJarName('B.JAR')).toBe(true);
   });
+  it('accepts disabled jars (.jar.disabled) case-insensitively', () => {
+    expect(isModJarName('a.jar.disabled')).toBe(true);
+    expect(isModJarName('B.JAR.DISABLED')).toBe(true);
+  });
   it('rejects other names', () => {
-    expect(isModJarName('a.jar.disabled')).toBe(false);
     expect(isModJarName('a.zip')).toBe(false);
     expect(isModJarName('.jar')).toBe(false);
+    expect(isModJarName('.jar.disabled')).toBe(false);
+    expect(isModJarName('a.disabled')).toBe(false);
+    expect(isModJarName('a.zip.disabled')).toBe(false);
+  });
+});
+
+describe('disabled jar names', () => {
+  it('tells disabled from enabled', () => {
+    expect(isDisabledJarName('a.jar.disabled')).toBe(true);
+    expect(isDisabledJarName('a.jar')).toBe(false);
+    expect(isDisabledJarName('a.disabled')).toBe(false);
+  });
+  it('nameForms gives the enabled and disabled spelling of either', () => {
+    expect(nameForms('a.jar')).toEqual(['a.jar', 'a.jar.disabled']);
+    expect(nameForms('a.jar.disabled')).toEqual(['a.jar', 'a.jar.disabled']);
+  });
+  it('isSafeJarName stays strict; isSafeModFileName also takes a safe disabled name', () => {
+    expect(isSafeJarName('a.jar.disabled')).toBe(false);
+    expect(isSafeModFileName('a.jar.disabled')).toBe(true);
+    expect(isSafeModFileName('a.jar')).toBe(true);
+    expect(isSafeModFileName('.lattice-backup.jar.disabled')).toBe(false);
+    expect(isSafeModFileName('x/a.jar.disabled')).toBe(false);
+    expect(isSafeModFileName('a.zip.disabled')).toBe(false);
   });
 });
 
@@ -47,7 +75,7 @@ describe('createFallbackFolder', () => {
       ],
       'mods',
     );
-    expect((await folder.listJars()).map((f) => f.name)).toEqual(['a.jar']);
+    expect((await folder.listJars()).map((f) => f.name)).toEqual(['a.jar', 'd.jar.disabled']);
   });
 
   it('treats dropped files (no relative path) as top level', async () => {

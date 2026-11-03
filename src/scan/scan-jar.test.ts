@@ -15,6 +15,15 @@ describe('scanJar', () => {
     expect(jar.cfFingerprint).toBe(cfFingerprint(fabricJar));
     expect(jar.size).toBe(fabricJar.byteLength);
     expect(jar.meta?.modId).toBe('sodium');
+    expect(jar.disabled).toBe(false);
+  });
+
+  it('marks a .jar.disabled file disabled and still identifies it', async () => {
+    const jar = await scanJar(new File([fabricJar as Uint8Array<ArrayBuffer>], 'sodium.jar.disabled'));
+    expect(jar.disabled).toBe(true);
+    expect(jar.fileName).toBe('sodium.jar.disabled');
+    expect(jar.sha1).toBe(createHash('sha1').update(fabricJar).digest('hex'));
+    expect(jar.meta?.modId).toBe('sodium');
   });
 
   it('keeps the sha1 when the jar is corrupt', async () => {

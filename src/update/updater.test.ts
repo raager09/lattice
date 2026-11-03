@@ -24,6 +24,7 @@ const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
 const jar = (fileName: string): ScannedJar => ({
   id: fileName, fileName, size: 0, sha1: '', cfFingerprint: 0, meta: null,
+  disabled: fileName.endsWith('.jar.disabled'),
 });
 
 function build(fileName: string, body: string, over: Partial<BuildRef> = {}): BuildRef {
@@ -731,5 +732,66 @@ describe('runUpdate', () => {
     expect(result.failed).toEqual([{ jarId: 'd.jar', error: 'write_failed' }]);
     expect(events).toEqual([{ jarId: 'd.jar', state: 'failed', error: 'write_failed' }]);
     expect(dec(folder.snapshot()['d.jar'])).toBe('D');
+  });
+});
+
+describe('disabled jars (.jar.disabled)', () => {
+  const tops = (snap: Record<string, Uint8Array>) => Object.keys(snap).filter((k) => !k.includes('/')).sort();
+  const update = (folder: ReturnType<typeof createMemoryFolder>, oldName: string, b: BuildRef, body = 'M2') =>
+    runUpdate({ from, to, updates: [{ jar: jar(oldName), build: b }], disable: [] }, { folder, fetch: serve([b, body]), now: () => now });
+
+  it('keeps an updated jar disabled, and restore brings back the old disabled jar', async () => {
+    const folder = createMemoryFolder({ 'mod-1.jar.disabled': 'M1', 'other.jar': 'O' });
+    const result = await update(folder, 'mod-1.jar.disabled', build('mod-2.jar', 'M2'));
+    expect(result.failed).toEqual([]);
+    expect(result.changes).toEqual([
+      { action: 'updated', old: 'mod-1.jar.disabled', new: 'mod-2.jar.disabled', source: 'modrinth' },
+    ]);
+    let snap = folder.snapshot();
+    expect(tops(snap)).toEqual(['mod-2.jar.disabled', 'other.jar']);
+    expect(dec(snap['mod-2.jar.disabled'])).toBe('M2');
+    expect(dec(snap[`${BACKUP}/mod-1.jar.disabled`])).toBe('M1');
+
+    await restoreLatest(folder);
+    snap = folder.snapshot();
+    expect(tops(snap)).toEqual(['mod-1.jar.disabled', 'other.jar']);
+    expect(dec(snap['mod-1.jar.disabled'])).toBe('M1');
+  });
+
+  it('overwrites in place when the disabled name does not change', async () => {
+    const folder = createMemoryFolder({ 'mod.jar.disabled': 'M1' });
+    const result = await update(folder, 'mod.jar.disabled', build('mod.jar', 'M2'));
+    expect(result.failed).toEqual([]);
+    expect(tops(folder.snapshot())).toEqual(['mod.jar.disabled']);
+    await restoreLatest(folder);
+    expect(dec(folder.snapshot()['mod.jar.disabled'])).toBe('M1');
+  });
+
+  it.each([
+    ['a disabled update whose new name exists enabled', { 'mod-1.jar.disabled': 'M1', 'mod-2.jar': 'X' }, 'mod-1.jar.disabled'],
+    ['an enabled update whose new name exists disabled', { 'mod-1.jar': 'M1', 'mod-2.jar.disabled': 'X' }, 'mod-1.jar'],
+    ['a case-insensitive match of the other form', { 'mod-1.jar': 'M1', 'MOD-2.JAR.DISABLED': 'X' }, 'mod-1.jar'],
+  ])('fails with name_conflict for %s', async (_, files, oldName) => {
+    const folder = createMemoryFolder(files);
+    const before = folder.snapshot();
+    const result = await update(folder, oldName, build('mod-2.jar', 'M2'));
+    expect(result.failed).toEqual([{ jarId: oldName, error: 'name_conflict' }]);
+    expect(folder.snapshot()).toEqual(before);
+  });
+
+  it('two updates may not take the enabled and disabled form of one name', async () => {
+    const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'b-1.jar.disabled': 'B1' });
+    const [a, b] = [build('x.jar', 'X1'), build('x.jar', 'X2', { id: 'x-other' })];
+    const result = await runUpdate(
+      { from, to, disable: [], updates: [{ jar: jar('a-1.jar'), build: a }, { jar: jar('b-1.jar.disabled'), build: b }] },
+      { folder, fetch: serve([a, 'X1']), now: () => now },
+    );
+    expect(result.failed).toEqual([{ jarId: 'b-1.jar.disabled', error: 'name_conflict' }]);
+  });
+
+  it('rejects an upstream name that is already disabled', async () => {
+    const folder = createMemoryFolder({ 'mod-1.jar': 'M1' });
+    const result = await update(folder, 'mod-1.jar', build('mod-2.jar.disabled', 'M2'));
+    expect(result.failed).toEqual([{ jarId: 'mod-1.jar', error: 'name_conflict' }]);
   });
 });

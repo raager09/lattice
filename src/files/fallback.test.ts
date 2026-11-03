@@ -14,6 +14,7 @@ const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const file = (name: string, body: string) => new File([body], name);
 const jar = (fileName: string): ScannedJar => ({
   id: fileName, fileName, size: 0, sha1: '', cfFingerprint: 0, meta: null,
+  disabled: fileName.endsWith('.jar.disabled'),
 });
 
 function build(fileName: string, body: string, over: Partial<BuildRef> = {}): BuildRef {
@@ -85,6 +86,17 @@ describe('buildUpdatedZip', () => {
     expect(progress).toContainEqual({ jarId: 'sodium-0.6.0.jar', state: 'done' });
     expect(progress).toContainEqual({ jarId: 'continuity-3.0.0.jar', state: 'done' });
     expect(progress).toContainEqual({ jarId: 'lithium-0.13.0.jar', state: 'failed', error: 'hash_mismatch' });
+  });
+
+  it('keeps an updated disabled jar disabled in the zip', async () => {
+    const b = build('mod-2.jar', 'M2');
+    const plan: UpdatePlan = { from, to, updates: [{ jar: jar('mod-1.jar.disabled'), build: b }], disable: [] };
+    const { zip, result } = await buildUpdatedZip(plan, [file('mod-1.jar.disabled', 'M1'), file('o.jar', 'O')], {
+      fetch: serve([b, 'M2']),
+    });
+    expect(result.changes).toEqual([{ action: 'updated', old: 'mod-1.jar.disabled', new: 'mod-2.jar.disabled', source: 'modrinth' }]);
+    const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    expect(Object.keys(entries).sort()).toEqual(['CHANGES.txt', 'mod-2.jar.disabled', 'o.jar']);
   });
 
   it('keeps the old jar when the download fails', async () => {

@@ -7,7 +7,7 @@ const resolve = (jars: ScannedJar[], mr: SourceData, cf: SourceData | null) => r
 
 function jar(id: string, modId?: string): ScannedJar {
   return {
-    id, fileName: id, size: 1, sha1: id, cfFingerprint: 0,
+    id, fileName: id, size: 1, sha1: id, cfFingerprint: 0, disabled: id.endsWith('.jar.disabled'),
     meta: modId ? { modId, displayName: modId, version: '1', loader: 'fabric', mcRange: null } : null,
   };
 }
@@ -291,4 +291,50 @@ describe('resolve during a migration', () => {
       expect(resolveWith([j], mr, cf, to('1.21.4', true))[0]).toMatchObject({ status: 'not_ported', source });
     });
   }
+});
+
+describe('resolve disabled jars', () => {
+  const on = jar('a.jar');
+  const off = jar('a-old.jar.disabled');
+
+  it('resolves a disabled jar like any other', () => {
+    const mr = data([['a-old.jar.disabled', ident('modrinth', 'A', old('modrinth'))]], [['a-old.jar.disabled', newer('modrinth')]]);
+    expect(resolve([off], mr, null)[0]).toMatchObject({ status: 'update', duplicate: false, duplicateOfEnabled: false });
+  });
+
+  it('does not pair a disabled copy with the enabled one, but flags it', () => {
+    const mr = data(
+      [['a.jar', ident('modrinth', 'A', old('modrinth'))], ['a-old.jar.disabled', ident('modrinth', 'A', old('modrinth'))]],
+      [['a.jar', newer('modrinth')], ['a-old.jar.disabled', newer('modrinth')]],
+    );
+    const [a, b] = resolve([on, off], mr, null);
+    expect(a).toMatchObject({ duplicate: false, duplicateKey: null, duplicateOfEnabled: false });
+    expect(b).toMatchObject({ duplicate: false, duplicateKey: null, duplicateOfEnabled: true });
+  });
+
+  it('flags a disabled copy found only by mod id', () => {
+    const [, b] = resolve([jar('x.jar', 'xmod'), jar('x2.jar.disabled', 'xmod')], empty, null);
+    expect(b.duplicateOfEnabled).toBe(true);
+  });
+
+  it('still pairs two enabled copies when a disabled one is also present', () => {
+    const copy = jar('a-copy.jar');
+    const mr = data([
+      ['a.jar', ident('modrinth', 'A', old('modrinth'))],
+      ['a-copy.jar', ident('modrinth', 'A', old('modrinth'))],
+      ['a-old.jar.disabled', ident('modrinth', 'A', old('modrinth'))],
+    ]);
+    const rows = resolve([on, copy, off], mr, null);
+    expect(rows.map((r) => r.duplicate)).toEqual([true, true, false]);
+    expect(rows[2].duplicateOfEnabled).toBe(true);
+  });
+
+  it('a dependency that is only installed disabled still counts as missing', () => {
+    const dep: Dependency = { projectId: 'FAPI', title: 'Fabric API' };
+    const mr = data(
+      [['a.jar', ident('modrinth', 'A', old('modrinth'))], ['fapi.jar.disabled', ident('modrinth', 'FAPI', old('modrinth'))]],
+      [['a.jar', build('modrinth', 'new', '2025-01-01T00:00:00Z', { requires: [dep] })]],
+    );
+    expect(resolve([on, jar('fapi.jar.disabled')], mr, null)[0].missingDeps).toEqual([dep]);
+  });
 });

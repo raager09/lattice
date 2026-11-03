@@ -259,3 +259,37 @@ describe('restoreLatest', () => {
     expect(snap[`${dir}/manifest.json`]).toBeDefined();
   });
 });
+
+describe('disabled jar names', () => {
+  const dir = `${BACKUP_DIR}/2026-10-11T21-04-33`;
+  const mf = (changes: unknown[]) => JSON.stringify({ app: 'lattice', created: 'c', from, to, changes });
+
+  it('backs up a .jar.disabled file under its exact name', async () => {
+    const folder = createMemoryFolder({ 'a.jar.disabled': 'orig' });
+    const session = openBackup(folder, from, to, new Date('2026-10-11T21:04:33.120Z'));
+    await session.backupFile('a.jar.disabled');
+    expect(dec(folder.snapshot()[`${dir}/a.jar.disabled`])).toBe('orig');
+  });
+
+  it('restore removes the disabled new jar and brings back the disabled old one', async () => {
+    const folder = createMemoryFolder({
+      'a2.jar.disabled': 'newbytes',
+      [`${dir}/a.jar.disabled`]: 'orig',
+      [`${dir}/manifest.json`]: mf([{ action: 'updated', old: 'a.jar.disabled', new: 'a2.jar.disabled', source: 'modrinth' }]),
+    });
+    expect(await restoreLatest(folder)).toEqual({ restored: 1 });
+    const snap = folder.snapshot();
+    expect(Object.keys(snap)).toEqual(['a.jar.disabled']);
+    expect(dec(snap['a.jar.disabled'])).toBe('orig');
+  });
+
+  it('never removes a disabled-looking `new` that is not a plain name', async () => {
+    const folder = createMemoryFolder({
+      'keep/x.jar.disabled': 'k',
+      [`${dir}/a.jar.disabled`]: 'orig',
+      [`${dir}/manifest.json`]: mf([{ action: 'updated', old: 'a.jar.disabled', new: 'keep/x.jar.disabled', source: 'modrinth' }]),
+    });
+    await restoreLatest(folder);
+    expect(dec(folder.snapshot()['keep/x.jar.disabled'])).toBe('k');
+  });
+});

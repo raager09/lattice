@@ -63,6 +63,7 @@ export function ModRow({ mod, selected, locked, disabling, kept, progress, delay
   const name = modName(mod);
   const version = mod.current?.versionNumber ?? mod.jar.meta?.version ?? null;
   const notes: string[] = [];
+  if (mod.duplicateOfEnabled) notes.push('Also installed enabled');
   if (mod.missingDeps.length > 0) notes.push(`Requires ${mod.missingDeps.map((d) => d.title).join(', ')}`);
   if (disabling && progress === null) notes.push('Will be disabled');
   const statusLabel = progress === null ? STATUS_LABEL[mod.status]
@@ -93,9 +94,10 @@ export function ModRow({ mod, selected, locked, disabling, kept, progress, delay
             {mod.prerelease && mod.latest && (
               <span className={styles.badge}>{mod.latest.releaseType === 'beta' ? 'Beta' : 'Alpha'}</span>
             )}
+            {mod.jar.disabled && <span className={styles.badge}>Disabled</span>}
             {mod.duplicate && <span className={styles.badge}>Duplicate</span>}
           </div>
-          {mod.duplicate && <div className={styles.file} translate="no">{mod.jar.fileName}</div>}
+          {(mod.duplicate || mod.jar.disabled) && <div className={styles.file} translate="no">{mod.jar.fileName}</div>}
           {notes.length > 0 && <div className={styles.note}>{notes.join(' · ')}</div>}
         </div>
       </div>

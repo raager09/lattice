@@ -4,7 +4,7 @@ import type { BuildRef, Identified, JarId, ModSource, ScannedJar, SourceId, Targ
 import { identifyAll, lookupAll, type Identification } from './pipeline.ts';
 
 function jar(id: string): ScannedJar {
-  return { id, fileName: id, size: 1, sha1: `sha-${id}`, cfFingerprint: 1, meta: null };
+  return { id, fileName: id, size: 1, sha1: `sha-${id}`, cfFingerprint: 1, meta: null, disabled: false };
 }
 function build(source: SourceId, id: string, published: string): BuildRef {
   return {

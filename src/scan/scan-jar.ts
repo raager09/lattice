@@ -1,3 +1,4 @@
+import { isDisabledJarName } from '../files/names';
 import type { JarMetadata, ScannedJar } from '../sources/types';
 import { cfFingerprint } from './murmur2';
 import { parseMetadata, readMetadataEntries } from './metadata';
@@ -15,5 +16,6 @@ export async function scanJar(file: File): Promise<ScannedJar> {
   } catch {
     meta = null;
   }
-  return { id: file.name, fileName: file.name, size: bytes.byteLength, sha1, cfFingerprint: cfFingerprint(bytes), meta };
+  return { id: file.name, fileName: file.name, size: bytes.byteLength, sha1, cfFingerprint: cfFingerprint(bytes), meta,
+    disabled: isDisabledJarName(file.name) };
 }

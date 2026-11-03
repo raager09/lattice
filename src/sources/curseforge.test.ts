@@ -18,7 +18,7 @@ const sha1Of = (f: any) => f.hashes.find((h: any) => h.algo === 1).value.toLower
 const ORIGIN = 'http://localhost';
 const BASE = `${ORIGIN}/api/cf`;
 const jar = (id: string, cfFingerprint: number, sha1 = 'abc'): ScannedJar =>
-  ({ id, fileName: id, size: 1, sha1, cfFingerprint, meta: null });
+  ({ id, fileName: id, size: 1, sha1, cfFingerprint, meta: null, disabled: false });
 /** A jar whose fingerprint is that of fixture file `fileId`; its id is the file's name. */
 const jarOfFile = (fileId: number): ScannedJar => {
   const f = fileById(fileId);

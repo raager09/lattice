@@ -1,5 +1,5 @@
 import { APP_NAME } from '../brand.ts';
-import { isSafeJarName, type FolderAccess, type RelPath } from '../files/index.ts';
+import { isSafeModFileName, type FolderAccess, type RelPath } from '../files/index.ts';
 import type { Env, SourceId } from '../sources/types.ts';
 
 // Derived from the brand: renaming the app after launch would orphan users' existing backups.
@@ -128,13 +128,13 @@ export async function restoreLatest(folder: FolderAccess): Promise<{ restored: n
     // Buffer first: File reads are lazy, and nothing may be deleted until the
     // backup bytes are safely in memory.
     const bytes = new Blob([await copy.arrayBuffer()]);
-    // Never remove a `new` that isn't a plain top-level jar name: a manifest naming
+    // Never remove a `new` that isn't a plain top-level jar name (enabled or disabled): a manifest naming
     // `.lattice-backup` (or a subfolder) would otherwise delete a whole directory tree.
     if (
       change.action === 'updated' &&
       change.new !== null &&
       change.new !== change.old &&
-      isSafeJarName(change.new)
+      isSafeModFileName(change.new)
     ) {
       await folder.remove([change.new]);
     }
