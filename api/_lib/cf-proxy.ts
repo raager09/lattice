@@ -1,5 +1,5 @@
 /**
- * CurseForge API proxy (spec §4). Not a general proxy: a fixed table of
+ * CurseForge API proxy. Not a general proxy: a fixed table of
  * operations, each rebuilding its upstream request from validated values and
  * adding the secret key server-side. Nothing from a request or response body,
  * and no header, is ever logged.

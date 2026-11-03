@@ -282,9 +282,10 @@ export async function runUpdate(
         }
         onProgress?.({ jarId: jar.id, state: 'done' });
       } catch {
-        // Step 3 or 4 failed: a partial or duplicate `next` beside `old` would make the game
-        // load the mod twice (or a broken jar) and make Retry hit name_conflict forever.
-        // Step 0 proved `next` was free (or freed by a disable), so removing it is safe; keep it if `old` is gone.
+        // Writing `next` or removing `old` failed: a partial or duplicate `next` beside `old` would
+        // make the game load the mod twice (or a broken jar) and make Retry hit name_conflict forever.
+        // The conflict check proved `next` was free (or freed by a disable), so removing it is safe;
+        // keep it if `old` is gone.
         if (writing && renamed) {
           try {
             if (await folder.read([old])) await folder.remove([next]);

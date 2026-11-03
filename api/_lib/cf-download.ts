@@ -1,6 +1,6 @@
 /**
- * CurseForge download relay (spec §4 "Download relay"). CurseForge's CDN sends
- * no CORS headers, so jars are streamed through here.
+ * CurseForge download relay. CurseForge's CDN sends no CORS headers, so jars are
+ * streamed through here.
  *
  * SSRF guard: the CDN URL comes only from the CurseForge API, looked up by a
  * validated file ID, never from the client. It and every redirect must be
