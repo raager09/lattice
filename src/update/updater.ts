@@ -40,6 +40,8 @@ export interface UpdaterDeps {
   onProgress?: (p: ModProgress) => void;
   concurrency?: number;
   timeouts?: DownloadTimeouts;
+  /** Retry backoff for downloads; tests pass a recorder instead of real waits. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export const DEFAULT_CONCURRENCY = 6;
@@ -128,6 +130,7 @@ export async function downloadVerified(
   build: BuildRef,
   fetchImpl?: typeof fetch,
   timeouts: DownloadTimeouts = {},
+  sleep?: (ms: number) => Promise<void>,
 ): Promise<Blob> {
   const url = downloadUrlFor(build);
   const { headersTimeoutMs = DOWNLOAD_HEADERS_TIMEOUT_MS, idleTimeoutMs = DOWNLOAD_IDLE_TIMEOUT_MS } = timeouts;
@@ -157,7 +160,7 @@ export async function downloadVerified(
     const res = await fetchWithRetry(
       url,
       { signal: controller.signal },
-      { fetch: timedFetch, timeoutMs: null },
+      { fetch: timedFetch, timeoutMs: null, sleep },
     );
     bytes = await readBody(res, controller.signal, () => stallAfter(idleTimeoutMs));
   } catch (err) {
@@ -301,7 +304,7 @@ export async function runUpdate(
     onProgress?.({ jarId: update.jar.id, state: 'downloading' });
     let blob: Blob;
     try {
-      blob = await downloadVerified(update.build, deps.fetch, deps.timeouts);
+      blob = await downloadVerified(update.build, deps.fetch, deps.timeouts, deps.sleep);
     } catch (err) {
       fail(update.jar.id, err instanceof UpdateFailure ? err.error : 'download_failed');
       return;

@@ -25,10 +25,13 @@ export const DEFAULT_TIMEOUT_MS = 20_000;
 
 const MAX_DELAY_MS = 30_000;
 
+/** Rate limits and transient server failures; any other status is final. */
+const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function retryDelay(res: Response, attempt: number): number {
-  const header = res.headers.get('Retry-After')?.trim();
+function retryDelay(res: Response | null, attempt: number): number {
+  const header = res?.headers.get('Retry-After')?.trim();
   if (header) {
     let ms = NaN;
     if (/^\d+$/.test(header)) ms = Number(header) * 1000;
@@ -66,18 +69,33 @@ export async function fetchWithRetry(
 ): Promise<Response> {
   const retries = opts.retries ?? 3;
   const sleep = opts.sleep ?? defaultSleep;
+  const caller = init?.signal;
   for (let attempt = 0; ; attempt++) {
     const doFetch = opts.fetch ?? globalThis.fetch;
-    const signal = attemptSignal(opts.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : opts.timeoutMs, init?.signal);
+    const signal = attemptSignal(opts.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : opts.timeoutMs, caller);
     const pending = doFetch(url, { ...init, signal });
-    const res = await (signal ? untilAborted(pending, signal) : pending);
+    let res: Response;
+    try {
+      res = await (signal ? untilAborted(pending, signal) : pending);
+    } catch (err) {
+      // fetch rejects with a TypeError when the network fails before headers arrive. An abort,
+      // the caller's or a timeout's, is final: a stalled attempt must not quietly start over.
+      if (!(err instanceof TypeError) || caller?.aborted || attempt >= retries) throw err;
+      await backoff(sleep(retryDelay(null, attempt)), caller);
+      continue;
+    }
     if (res.ok) return res;
-    if (res.status === 429 && attempt < retries) {
-      await sleep(retryDelay(res, attempt));
+    if (RETRY_STATUSES.has(res.status) && attempt < retries) {
+      await backoff(sleep(retryDelay(res, attempt)), caller);
       continue;
     }
     throw new HttpError(res.status, url);
   }
+}
+
+/** Waits out a retry delay, but gives up as soon as the caller aborts. */
+async function backoff(wait: Promise<void>, caller: AbortSignal | null | undefined): Promise<void> {
+  await (caller ? untilAborted(wait, caller) : wait);
 }
 
 export async function fetchJson<T>(

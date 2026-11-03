@@ -37,12 +37,14 @@ test('no horizontal scroll at 375 px', async ({ page }) => {
 });
 
 test('a failed lookup shows an error banner whose Try Again picks the folder again', async ({ page }) => {
+  // A 500 is retried after 2, 4 and 8 s before the lookup fails.
+  test.setTimeout(60_000);
   const { jars } = await mockModrinth(page, { scenario: 'basic' });
   await page.route('https://api.modrinth.com/v2/version_files', (route) => route.fulfill({ status: 500 }));
   await installFolder(page, jars);
   await page.getByRole('button', { name: 'Choose Mods Folder' }).click();
   const banner = page.getByRole('status').filter({ hasText: "Couldn't reach Modrinth. Check your connection and try again." });
-  await expect(banner).toBeVisible();
+  await expect(banner).toBeVisible({ timeout: 30_000 });
 
   const picked = page.waitForRequest('https://api.modrinth.com/v2/version_files');
   await banner.getByRole('button', { name: 'Try Again' }).click();

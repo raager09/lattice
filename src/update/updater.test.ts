@@ -50,6 +50,8 @@ function stubFetch(served: Record<string, string>): typeof fetch {
   }) as typeof fetch;
 }
 
+const noSleep = async () => {};
+
 function serve(...builds: [BuildRef, string][]) {
   return stubFetch(Object.fromEntries(builds.map(([b, body]) => [b.downloadUrl!, body])));
 }
@@ -163,9 +165,31 @@ describe('downloadVerified', () => {
     const b = build('a.jar', 'hello');
     expect(await errorOf(downloadVerified(b, stubFetch({})))).toBe('download_failed');
     const offline = (async () => { throw new TypeError('Failed to fetch'); }) as typeof fetch;
-    expect(await errorOf(downloadVerified(b, offline))).toBe('download_failed');
+    expect(await errorOf(downloadVerified(b, offline, {}, noSleep))).toBe('download_failed');
     const evil = build('a.jar', 'hello', { downloadUrl: 'https://evil.com/a.jar' });
     expect(await errorOf(downloadVerified(evil, serve([evil, 'hello'])))).toBe('download_failed');
+  });
+
+  it('retries a transient network error or 5xx and still verifies the jar', async () => {
+    const b = build('a.jar', 'hello');
+    const answers = [
+      () => { throw new TypeError('Failed to fetch'); },
+      () => new Response('', { status: 502 }),
+      () => new Response(enc('hello')),
+    ];
+    const sleeps: number[] = [];
+    const flaky = (async () => answers.shift()!()) as typeof fetch;
+    const blob = await downloadVerified(b, flaky, {}, async (ms) => void sleeps.push(ms));
+    expect(dec(new Uint8Array(await blob.arrayBuffer()))).toBe('hello');
+    expect(sleeps).toEqual([2000, 4000]);
+  });
+
+  it('does not retry a 404', async () => {
+    const b = build('a.jar', 'hello');
+    let calls = 0;
+    const missing = (async () => { calls++; return new Response('', { status: 404 }); }) as typeof fetch;
+    expect(await errorOf(downloadVerified(b, missing, {}, noSleep))).toBe('download_failed');
+    expect(calls).toBe(1);
   });
 
   it('allows 30 s for headers and 30 s between body chunks by default', () => {
@@ -195,6 +219,7 @@ describe('downloadVerified', () => {
     expect(await errorOf(downloadVerified(b, never, { headersTimeoutMs: 50 }))).toBe('download_failed');
     expect(Date.now() - started).toBeLessThan(1000);
     expect(seen[0]?.aborted).toBe(true);
+    expect(seen).toHaveLength(1); // a stall is final, not retried
   });
 
   it('fails with download_failed and aborts the fetch when the body stalls', async () => {
@@ -351,7 +376,7 @@ describe('runUpdate', () => {
         : serve([b, 'NEW']);
       const result = await runUpdate(
         { from, to, updates: [{ jar: jar('old.jar'), build: b }], disable: [] },
-        { folder, fetch: fetchImpl, now: () => now },
+        { folder, fetch: fetchImpl, now: () => now, sleep: noSleep },
       );
       expect(result.failed).toEqual([{ jarId: 'old.jar', error }]);
 

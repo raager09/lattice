@@ -9,12 +9,12 @@ const CF_ONLY_NEW = 'cf-only-mod-1.1.0.jar';
 const SODIUM_OLD = 'sodium-fabric-0.6.0+mc1.21.1.jar';
 
 /** Mocks both APIs (CurseForge last, so it overrides the status route), picks the folder, waits for 4 rows. */
-async function openCurseForge(page: Page, cf: CurseForgeOptions) {
+async function openCurseForge(page: Page, cf: CurseForgeOptions, timeout = 10_000) {
   const mock = await mockModrinth(page, { scenario: 'curseforge' });
   await mockCurseForge(page, cf);
   await installFolder(page, mock.jars);
   await page.getByRole('button', { name: 'Choose Mods Folder' }).click();
-  await expect(page.locator('[data-row]')).toHaveCount(4, { timeout: 10_000 });
+  await expect(page.locator('[data-row]')).toHaveCount(4, { timeout });
   return mock;
 }
 
@@ -51,7 +51,9 @@ test('with CurseForge disabled, its mods are unknown and only the status route i
 });
 
 test('when CurseForge fails, a banner shows and Modrinth rows still work', async ({ page }) => {
-  await openCurseForge(page, { enabled: true, failFingerprints: true });
+  // A 502 is retried after 2, 4 and 8 s before CurseForge counts as down.
+  test.setTimeout(60_000);
+  await openCurseForge(page, { enabled: true, failFingerprints: true }, 30_000);
   await expect(page.getByText('CurseForge unavailable, showing Modrinth only.')).toBeVisible();
   await expect(row(page, 'Sodium')).toContainText('Update');
   await expect(row(page, 'Sodium').getByRole('checkbox')).toBeEnabled();

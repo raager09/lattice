@@ -44,14 +44,118 @@ describe('fetchWithRetry', () => {
     expect(sleeps).toEqual([30000]);
   });
 
-  it('non-429 errors are not retried', async () => {
-    const { fn, calls } = stub([new Response('', { status: 500 })]);
+  it.each([400, 401, 403, 404, 410, 501])('%i is not retried', async (status) => {
+    const { fn, calls } = stub([new Response('', { status })]);
     const { sleeps, sleep } = recorder();
     const err = await fetchWithRetry('http://x/', undefined, { fetch: fn, sleep }).catch((e) => e);
     expect(err).toBeInstanceOf(HttpError);
-    expect(err.status).toBe(500);
+    expect(err.status).toBe(status);
     expect(calls).toHaveLength(1);
     expect(sleeps).toEqual([]);
+  });
+
+  it.each([500, 502, 503, 504])('retries %i with the same backoff', async (status) => {
+    const { fn, calls } = stub([new Response('', { status }), new Response('', { status }), new Response('ok')]);
+    const { sleeps, sleep } = recorder();
+    const res = await fetchWithRetry('http://x/', undefined, { fetch: fn, sleep });
+    expect(await res.text()).toBe('ok');
+    expect(sleeps).toEqual([2000, 4000]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('gives up on a 5xx after the same number of retries', async () => {
+    const { fn, calls } = stub(Array.from({ length: 4 }, () => new Response('', { status: 503 })));
+    const { sleeps, sleep } = recorder();
+    const err = await fetchWithRetry('http://x/', undefined, { fetch: fn, sleep }).catch((e) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(sleeps).toEqual([2000, 4000, 8000]);
+    expect(calls).toHaveLength(4);
+  });
+
+  it('honors Retry-After on a 503', async () => {
+    const { fn } = stub([new Response('', { status: 503, headers: { 'Retry-After': '3' } }), new Response('ok')]);
+    const { sleeps, sleep } = recorder();
+    await fetchWithRetry('http://x/', undefined, { fetch: fn, sleep });
+    expect(sleeps).toEqual([3000]);
+  });
+});
+
+describe('fetchWithRetry network errors', () => {
+  const flaky = (failures: number, error: () => unknown = () => new TypeError('Failed to fetch')) => {
+    let calls = 0;
+    const fn = (async () => {
+      calls++;
+      if (calls <= failures) throw error();
+      return new Response('ok');
+    }) as unknown as typeof fetch;
+    return { fn, calls: () => calls };
+  };
+
+  it('retries a rejected fetch (TypeError) with the same backoff', async () => {
+    const { fn, calls } = flaky(2);
+    const { sleeps, sleep } = recorder();
+    const res = await fetchWithRetry('http://x/', undefined, { fetch: fn, sleep });
+    expect(await res.text()).toBe('ok');
+    expect(sleeps).toEqual([2000, 4000]);
+    expect(calls()).toBe(3);
+  });
+
+  it('rethrows the network error once retries run out', async () => {
+    const { fn, calls } = flaky(Infinity);
+    const { sleeps, sleep } = recorder();
+    const err = await fetchWithRetry('http://x/', undefined, { fetch: fn, sleep }).catch((e) => e);
+    expect(err).toBeInstanceOf(TypeError);
+    expect(sleeps).toEqual([2000, 4000, 8000]);
+    expect(calls()).toBe(4);
+  });
+
+  it('does not retry other rejections', async () => {
+    const { fn, calls } = flaky(1, () => new Error('boom'));
+    const { sleeps, sleep } = recorder();
+    await expect(fetchWithRetry('http://x/', undefined, { fetch: fn, sleep })).rejects.toThrow('boom');
+    expect(calls()).toBe(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it("does not retry after the caller's abort", async () => {
+    const caller = new AbortController();
+    let calls = 0;
+    const fn = (async () => {
+      calls++;
+      caller.abort();
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    const { sleeps, sleep } = recorder();
+    for (const timeoutMs of [undefined, null]) {
+      calls = 0;
+      await expect(fetchWithRetry('http://x/', { signal: caller.signal }, { fetch: fn, sleep, timeoutMs })).rejects.toThrow();
+      expect(calls).toBe(1);
+    }
+    expect(sleeps).toEqual([]);
+  });
+
+  it("does not retry an AbortError from the caller's signal", async () => {
+    const caller = new AbortController();
+    caller.abort();
+    const { fn, calls } = flaky(1, () => new DOMException('aborted', 'AbortError'));
+    const { sleeps, sleep } = recorder();
+    const err = await fetchWithRetry('http://x/', { signal: caller.signal }, { fetch: fn, sleep, timeoutMs: null }).catch((e) => e);
+    expect((err as DOMException).name).toBe('AbortError');
+    expect(calls()).toBe(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('stops waiting out a backoff when the caller aborts', async () => {
+    const caller = new AbortController();
+    const { fn, calls } = flaky(Infinity);
+    const sleep = () => {
+      caller.abort();
+      return new Promise<void>(() => {});
+    };
+    const err = await fetchWithRetry('http://x/', { signal: caller.signal }, { fetch: fn, sleep }).catch((e) => e);
+    expect((err as DOMException).name).toBe('AbortError');
+    expect(calls()).toBe(1);
   });
 });
 
@@ -68,6 +172,15 @@ describe('fetchWithRetry timeouts', () => {
     expect(err).toBeInstanceOf(DOMException);
     expect((err as DOMException).name).toBe('TimeoutError');
     expect(seen[0]?.aborted).toBe(true);
+  });
+
+  it('does not retry a timed-out attempt', async () => {
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const { sleeps, sleep } = recorder();
+    const err = await fetchWithRetry('http://x/', undefined, { fetch: stalled(seen), timeoutMs: 20, sleep }).catch((e) => e);
+    expect((err as DOMException).name).toBe('TimeoutError');
+    expect(seen).toHaveLength(1);
+    expect(sleeps).toEqual([]);
   });
 
   it('fetchJson rejects too, so a stalled lookup fails instead of hanging', async () => {
