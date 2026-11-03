@@ -109,6 +109,104 @@ describe('resolve status', () => {
   });
 });
 
+describe('resolve across both sites', () => {
+  const j = jar('a.jar');
+  const at = (s: SourceId, id: string, day: string, extra: Partial<BuildRef> = {}) =>
+    build(s, id, `2025-01-${day}T00:00:00Z`, extra);
+  const both = (mrLatest: BuildRef, cfLatest: BuildRef, lookup: Lookup = SAME_VERSION) =>
+    resolveWith(
+      [j],
+      data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', mrLatest]]),
+      data([['a.jar', ident('curseforge', '9', old('curseforge'))]], [['a.jar', cfLatest]]),
+      lookup,
+    )[0];
+
+  it('a newer CurseForge build wins, with its project and current', () => {
+    const r = both(at('modrinth', 'mr', '05'), at('curseforge', 'cf', '10'));
+    expect(r).toMatchObject({ status: 'update', source: 'curseforge' });
+    expect(r.latest?.id).toBe('cf');
+    expect(r.project).toMatchObject({ source: 'curseforge', id: '9' });
+    expect(r.current?.source).toBe('curseforge');
+  });
+
+  it('a newer Modrinth build wins', () => {
+    const r = both(at('modrinth', 'mr', '10'), at('curseforge', 'cf', '05'));
+    expect(r).toMatchObject({ status: 'update', source: 'modrinth' });
+    expect(r.project?.source).toBe('modrinth');
+  });
+
+  it('a tie goes to Modrinth', () => {
+    expect(both(at('modrinth', 'mr', '10'), at('curseforge', 'cf', '10')).source).toBe('modrinth');
+  });
+
+  it('CurseForge wins when Modrinth only has the current build', () => {
+    const r = both(old('modrinth'), at('curseforge', 'cf', '10'));
+    expect(r).toMatchObject({ status: 'update', source: 'curseforge' });
+  });
+
+  it('Modrinth wins when the later CurseForge build is the current one there', () => {
+    // Uploaded to CurseForge later than the Modrinth update, but it is the jar already installed.
+    const cfCurrent = build('curseforge', 'old', '2025-02-01T00:00:00Z');
+    const r = resolveWith(
+      [j],
+      data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', at('modrinth', 'mr', '10')]]),
+      data([['a.jar', ident('curseforge', '9', cfCurrent)]], [['a.jar', cfCurrent]]),
+      SAME_VERSION,
+    )[0];
+    expect(r).toMatchObject({ status: 'update', source: 'modrinth' });
+  });
+
+  it('both current stays Modrinth', () => {
+    expect(both(old('modrinth'), old('curseforge'))).toMatchObject({ status: 'current', source: 'modrinth' });
+  });
+
+  it('prefers a downloadable Modrinth build over a newer CurseForge one with no download', () => {
+    const r = both(at('modrinth', 'mr', '05'), at('curseforge', 'cf', '10', { downloadUrl: null }));
+    expect(r).toMatchObject({ status: 'update', source: 'modrinth' });
+    expect(r.latest?.downloadUrl).not.toBeNull();
+  });
+
+  it('still shows a CurseForge-only update with no download when Modrinth has nothing newer', () => {
+    const r = both(old('modrinth'), at('curseforge', 'cf', '10', { downloadUrl: null }));
+    expect(r).toMatchObject({ status: 'update', source: 'curseforge' });
+    expect(r.latest?.downloadUrl).toBeNull();
+  });
+
+  it('during a migration, compares the target builds statusOf accepts', () => {
+    const migrating: Lookup = { target: { minecraft: '1.22', loader: 'fabric', channel: 'release' }, migrating: true };
+    const forTarget = { gameVersions: ['1.22'] };
+    // Both are older than the installed jar; statusOf still counts them as updates during a migration.
+    const r = both(
+      build('modrinth', 'mr', '2023-01-01T00:00:00Z', forTarget),
+      build('curseforge', 'cf', '2023-06-01T00:00:00Z', forTarget),
+      migrating,
+    );
+    expect(r).toMatchObject({ status: 'update', source: 'curseforge' });
+    expect(r.latest?.id).toBe('cf');
+  });
+
+  it('keeps Modrinth missing deps only when Modrinth wins', () => {
+    const dep: Dependency = { projectId: 'FAPI', title: 'Fabric API' };
+    expect(both(at('modrinth', 'mr', '10', { requires: [dep] }), at('curseforge', 'cf', '05')).missingDeps).toEqual([dep]);
+    expect(both(at('modrinth', 'mr', '05', { requires: [dep] }), at('curseforge', 'cf', '10')).missingDeps).toEqual([]);
+  });
+
+  it('still pairs duplicates when the copies resolve to different sites', () => {
+    const [a, b] = [jar('a.jar'), jar('b.jar')];
+    const mr = data(
+      [['a.jar', ident('modrinth', 'A', old('modrinth'))], ['b.jar', ident('modrinth', 'A', old('modrinth'))]],
+      [['a.jar', at('modrinth', 'mr', '10')], ['b.jar', old('modrinth')]],
+    );
+    const cf = data(
+      [['a.jar', ident('curseforge', '9', old('curseforge'))], ['b.jar', ident('curseforge', '9', old('curseforge'))]],
+      [['a.jar', at('curseforge', 'cf', '05')], ['b.jar', at('curseforge', 'cf', '05')]],
+    );
+    const rows = resolveWith([a, b], mr, cf, SAME_VERSION);
+    expect(rows.map((r) => r.source)).toEqual(['modrinth', 'curseforge']);
+    expect(rows.every((r) => r.duplicate && r.duplicateKey === 'modrinth:A')).toBe(true);
+  });
+});
+
 describe('resolve duplicates', () => {
   it('flags jars sharing a project', () => {
     const mr = data(

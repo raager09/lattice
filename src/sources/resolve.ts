@@ -34,18 +34,35 @@ interface Pick {
   latest: BuildRef | null;
 }
 
+function candidate(source: SourceId, identified: Identified | null, latest: BuildRef | null, lookup: Lookup): Pick | null {
+  if (!identified || !latest) return null;
+  return { status: statusOf(latest, identified.current, lookup), source, identified, latest };
+}
+
+const publishedAt = (b: BuildRef) => Date.parse(b.published) || 0;
+
+/**
+ * When both sites have a build for the target: an update beats current, a downloadable update beats
+ * one CurseForge won't hand out, then the later `published` wins. Ties go to Modrinth.
+ */
+function better(mr: Pick, cf: Pick): Pick {
+  if (mr.status !== cf.status) return cf.status === 'update' ? cf : mr;
+  if (mr.status !== 'update') return mr;
+  const mrOpen = mr.latest!.downloadUrl !== null;
+  const cfOpen = cf.latest!.downloadUrl !== null;
+  if (mrOpen !== cfOpen) return cfOpen ? cf : mr;
+  return publishedAt(cf.latest!) > publishedAt(mr.latest!) ? cf : mr;
+}
+
 function pick(jarId: JarId, mr: SourceData, cf: SourceData | null, lookup: Lookup): Pick {
   const mrId = mr.identified.get(jarId) ?? null;
-  const mrLatest = mr.latest.get(jarId) ?? null;
   const cfId = cf?.identified.get(jarId) ?? null;
-  const cfLatest = cf?.latest.get(jarId) ?? null;
+  const mrPick = candidate('modrinth', mrId, mr.latest.get(jarId) ?? null, lookup);
+  const cfPick = candidate('curseforge', cfId, cf?.latest.get(jarId) ?? null, lookup);
 
-  if (mrId && mrLatest) {
-    return { status: statusOf(mrLatest, mrId.current, lookup), source: 'modrinth', identified: mrId, latest: mrLatest };
-  }
-  if (cfId && cfLatest) {
-    return { status: statusOf(cfLatest, cfId.current, lookup), source: 'curseforge', identified: cfId, latest: cfLatest };
-  }
+  if (mrPick && cfPick) return better(mrPick, cfPick);
+  const only = mrPick ?? cfPick;
+  if (only) return only;
   if (mrId) return { status: 'not_ported', source: 'modrinth', identified: mrId, latest: null };
   if (cfId) return { status: 'not_ported', source: 'curseforge', identified: cfId, latest: null };
   return { status: 'unknown', source: null, identified: null, latest: null };
@@ -58,7 +75,9 @@ function keyOf(jar: ScannedJar, identified: Identified | null): string | null {
 
 export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | null, lookup: Lookup): ResolvedMod[] {
   const picks = jars.map((jar) => pick(jar.id, mr, cf, lookup));
-  const keys = jars.map((jar, i) => keyOf(jar, picks[i].identified));
+  // Keyed on the Modrinth identity when there is one, whichever site won, so two copies of a mod
+  // still pair up when one copy's newest build is on CurseForge and the other's on Modrinth.
+  const keys = jars.map((jar) => keyOf(jar, mr.identified.get(jar.id) ?? cf?.identified.get(jar.id) ?? null));
 
   const keyCounts = new Map<string, number>();
   for (const k of keys) if (k) keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
