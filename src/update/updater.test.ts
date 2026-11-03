@@ -360,7 +360,7 @@ describe('runUpdate', () => {
     expect(snap[`${BACKUP}/b-1.jar`]).toBeUndefined();
   });
 
-  describe('fault injection (spec §8)', () => {
+  describe('fault injection', () => {
     const original = { 'old.jar': 'OLD', 'other.jar': 'O' };
     const steps: [string, (op: string, path: RelPath) => boolean, boolean, string][] = [
       ['1: download throws', () => false, true, 'download_failed'],
@@ -394,7 +394,7 @@ describe('runUpdate', () => {
     });
   });
 
-  it('records every mod that reached step 2 when a later write fails (Review Focus 4)', async () => {
+  it('records every mod that was backed up when a later write fails', async () => {
     const folder = createMemoryFolder(
       { 'a-1.jar': 'A1', 'b-1.jar': 'B1', 'c-1.jar': 'C1' },
       { failOn: (op, p) => op === 'write' && pathIs(p, 'c-2.jar') },
@@ -422,7 +422,7 @@ describe('runUpdate', () => {
   it.each([
     ['an exact match', 'b-1.jar'],
     ['a case-insensitive match', 'B-1.JAR'],
-  ])('fails with name_conflict when the new name is %s for another jar (Review Focus 5)', async (_, name) => {
+  ])('fails with name_conflict when the new name is %s for another jar', async (_, name) => {
     const folder = createMemoryFolder({ 'a-1.jar': 'A1', 'b-1.jar': 'B1' });
     const before = folder.snapshot();
     const b = build(name, 'A2');
