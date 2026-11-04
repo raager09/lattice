@@ -186,7 +186,7 @@ describe('resolve across both sites', () => {
   });
 
   it('keeps Modrinth missing deps only when Modrinth wins', () => {
-    const dep: Dependency = { projectId: 'FAPI', title: 'Fabric API' };
+    const dep: Dependency = { projectId: 'FAPI', slug: 'fabric-api', title: 'Fabric API' };
     expect(both(at('modrinth', 'mr', '10', { requires: [dep] }), at('curseforge', 'cf', '05')).missingDeps).toEqual([dep]);
     expect(both(at('modrinth', 'mr', '05', { requires: [dep] }), at('curseforge', 'cf', '10')).missingDeps).toEqual([]);
   });
@@ -228,7 +228,7 @@ describe('resolve duplicates', () => {
 });
 
 describe('resolve missingDeps', () => {
-  const fabricApi: Dependency = { projectId: 'P7WACHOE', title: 'Fabric API' };
+  const fabricApi: Dependency = { projectId: 'P7WACHOE', slug: 'fabric-api', title: 'Fabric API' };
   const upd = build('modrinth', 'new', '2025-01-01T00:00:00Z', { requires: [fabricApi] });
   it('lists required deps absent from the folder', () => {
     const mr = data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', upd]]);
@@ -241,6 +241,36 @@ describe('resolve missingDeps', () => {
     );
     const out = resolve([jar('a.jar'), jar('f.jar')], mr, null);
     expect(out[0].missingDeps).toEqual([]);
+  });
+  it.each([['fabric-api'], ['fabric_api'], ['Fabric-API']])(
+    'is empty when a jar Modrinth did not identify has mod id %s',
+    (modId) => {
+      const mr = data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', upd]]);
+      expect(resolve([jar('a.jar'), jar('f.jar', modId)], mr, null)[0].missingDeps).toEqual([]);
+    },
+  );
+  it('is empty when CurseForge identified a jar as the same project', () => {
+    const mr = data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', upd]]);
+    const cfProject = ident('curseforge', '306612', old('curseforge'));
+    cfProject.project.slug = 'fabric-api';
+    const cf = data([['f.jar', cfProject]], [['f.jar', null]]);
+    expect(resolve([jar('a.jar'), jar('f.jar')], mr, cf)[0].missingDeps).toEqual([]);
+  });
+  it('still warns when only an unrelated mod id is installed', () => {
+    const mr = data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', upd]]);
+    expect(resolve([jar('a.jar'), jar('f.jar', 'fabric-api-extras')], mr, null)[0].missingDeps).toEqual([fabricApi]);
+  });
+  it('still warns when the matching jar is disabled', () => {
+    const mr = data([['a.jar', ident('modrinth', 'A', old('modrinth'))]], [['a.jar', upd]]);
+    expect(resolve([jar('a.jar'), jar('f.jar.disabled', 'fabric-api')], mr, null)[0].missingDeps).toEqual([fabricApi]);
+  });
+  it('never matches a dependency with no slug by mod id', () => {
+    const noSlug: Dependency = { projectId: 'X', slug: '', title: 'X' };
+    const mr = data(
+      [['a.jar', ident('modrinth', 'A', old('modrinth'))]],
+      [['a.jar', build('modrinth', 'new', '2025-01-01T00:00:00Z', { requires: [noSlug] })]],
+    );
+    expect(resolve([jar('a.jar'), jar('f.jar', '')], mr, null)[0].missingDeps).toEqual([noSlug]);
   });
   it('is empty for non-update rows', () => {
     const cur = build('modrinth', 'old', '2024-01-01T00:00:00Z', { requires: [fabricApi] });
@@ -330,7 +360,7 @@ describe('resolve disabled jars', () => {
   });
 
   it('a dependency that is only installed disabled still counts as missing', () => {
-    const dep: Dependency = { projectId: 'FAPI', title: 'Fabric API' };
+    const dep: Dependency = { projectId: 'FAPI', slug: 'fabric-api', title: 'Fabric API' };
     const mr = data(
       [['a.jar', ident('modrinth', 'A', old('modrinth'))], ['fapi.jar.disabled', ident('modrinth', 'FAPI', old('modrinth'))]],
       [['a.jar', build('modrinth', 'new', '2025-01-01T00:00:00Z', { requires: [dep] })]],

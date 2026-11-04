@@ -125,16 +125,16 @@ export function createModrinthSource(opts: FetchOpts = {}): ModSource {
         v.dependencies.filter((d) => d.dependency_type === 'required' && d.project_id !== null)
           .map((d) => d.project_id as string);
 
-      const titles = new Map<string, string>();
-      for (const { project } of identified.values()) titles.set(project.id, project.title);
-      const missing = new Set(Object.values(versions).flatMap(requiredOf).filter((id) => !titles.has(id)));
+      const names = new Map<string, { slug: string; title: string }>();
+      for (const { project } of identified.values()) names.set(project.id, project);
+      const missing = new Set(Object.values(versions).flatMap(requiredOf).filter((id) => !names.has(id)));
       if (missing.size > 0) {
-        for (const p of (await fetchProjects([...missing])).values()) titles.set(p.id, p.title);
+        for (const p of (await fetchProjects([...missing])).values()) names.set(p.id, p);
       }
 
       for (const [hash, version] of Object.entries(versions)) {
         const requires: Dependency[] = requiredOf(version).map((projectId) => ({
-          projectId, title: titles.get(projectId) ?? projectId,
+          projectId, slug: names.get(projectId)?.slug ?? '', title: names.get(projectId)?.title ?? projectId,
         }));
         for (const jarId of jarsByHash.get(hash.toLowerCase()) ?? []) {
           const project = identified.get(jarId)!.project;

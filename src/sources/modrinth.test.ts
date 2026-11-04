@@ -147,7 +147,7 @@ describe('latest', () => {
     expect(calls.updateBodies[0]).toMatchObject({
       algorithm: 'sha1', loaders: ['fabric'], game_versions: ['1.21.4'], version_types: ['release'],
     });
-    const depTitles = new Map(DEPS.map((p) => [p.id, p.title]));
+    const depProjects = new Map(DEPS.map((p) => [p.id, p]));
     expect(out.size).toBe(5);
     for (const slug of slugs) {
       const v = UPD[hashes[slug]];
@@ -160,7 +160,9 @@ describe('latest', () => {
       expect(got!.changelogUrl).toBe(`https://modrinth.com/mod/${slug}/version/${v.id}`);
       const required = v.dependencies.filter((d: any) => d.dependency_type === 'required' && d.project_id);
       expect(got!.requires).toEqual(
-        required.map((d: any) => ({ projectId: d.project_id, title: depTitles.get(d.project_id) })));
+        required.map((d: any) => ({
+          projectId: d.project_id, slug: depProjects.get(d.project_id).slug, title: depProjects.get(d.project_id).title,
+        })));
     }
     expect([...out.values()].some((b) => b && b.requires.length > 0)).toBe(true);
   });

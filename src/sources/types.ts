@@ -15,7 +15,7 @@ export interface GameVersion { version: string; type: 'release' | 'snapshot' | '
 
 export interface ProjectInfo { source: SourceId; id: string; slug: string; title: string; iconUrl: string | null; pageUrl: string }
 export interface FileHash { algo: 'sha512' | 'sha1'; value: string } // lowercase hex
-export interface Dependency { projectId: string; title: string }
+export interface Dependency { projectId: string; slug: string; title: string } // a Modrinth project
 export interface BuildRef {
   source: SourceId; id: string; versionNumber: string; fileName: string;
   downloadUrl: string | null;            // null = author disallows third-party downloads (CurseForge)

@@ -68,6 +68,33 @@ function pick(jarId: JarId, mr: SourceData, cf: SourceData | null, lookup: Looku
   return { status: 'unknown', source: null, identified: null, latest: null };
 }
 
+const slugKey = (s: string) => s.toLowerCase().replaceAll('_', '-');
+
+/**
+ * Whether the folder already has a required dependency. A Modrinth match on the project is exact.
+ * Jars Modrinth didn't identify still count when their loader mod id, or the slug of the CurseForge
+ * project they matched, equals the dependency's Modrinth slug (`fabric-api`, `cloth-config`). Mod ids
+ * and slugs usually agree, but nothing enforces it, so a mod installed under another id still warns.
+ * Disabled jars aren't loaded, so they never count.
+ */
+export function installedCheck(
+  jars: ScannedJar[],
+  mr: Map<JarId, Identified>,
+  cf: Map<JarId, Identified> | null,
+): (dep: Dependency) => boolean {
+  const ids = new Set<string>();
+  const slugs = new Set<string>();
+  for (const jar of jars) {
+    if (jar.disabled) continue;
+    const onMr = mr.get(jar.id);
+    if (onMr) ids.add(onMr.project.id);
+    const onCf = cf?.get(jar.id);
+    if (onCf) slugs.add(slugKey(onCf.project.slug));
+    if (jar.meta) slugs.add(slugKey(jar.meta.modId));
+  }
+  return (dep) => ids.has(dep.projectId) || (dep.slug !== '' && slugs.has(slugKey(dep.slug)));
+}
+
 function keyOf(jar: ScannedJar, identified: Identified | null): string | null {
   if (identified) return `${identified.project.source}:${identified.project.id}`;
   return jar.meta ? `meta:${jar.meta.modId}` : null;
@@ -90,10 +117,7 @@ export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | nul
     enabledKeys.add(k);
   });
 
-  const installedMrProjects = new Set<string>();
-  for (const [jarId, id] of mr.identified) {
-    if (!jars.find((j) => j.id === jarId)?.disabled) installedMrProjects.add(id.project.id);
-  }
+  const installed = installedCheck(jars, mr.identified, cf?.identified ?? null);
 
   return jars.map((jar, i) => {
     const p = picks[i];
@@ -101,7 +125,7 @@ export function resolve(jars: ScannedJar[], mr: SourceData, cf: SourceData | nul
     const duplicate = key !== null && !jar.disabled && (keyCounts.get(key) ?? 0) >= 2;
     const missingDeps: Dependency[] =
       p.status === 'update' && p.source === 'modrinth' && p.latest
-        ? p.latest.requires.filter((d) => !installedMrProjects.has(d.projectId))
+        ? p.latest.requires.filter((d) => !installed(d))
         : [];
     return {
       jar,
