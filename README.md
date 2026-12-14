@@ -2,6 +2,8 @@
 
 lattice is a browser-only Minecraft mod updater. Pick your `mods` folder, review what can be updated, and apply the update in place, with a one-click Restore back to the original files.
 
+> **Where lattice is headed.** lattice is being reworked into an automation platform for server management, covering game servers, homelabs and possibly managed enterprise environments. The rework is happening privately for now. The mod updater described below stays available in the meantime.
+
 Privacy: your jars never leave your computer. Scanning happens locally in the browser, and only hashes, fingerprints and project/version IDs are sent to Modrinth and (through a small proxy) CurseForge.
 
 ## Stack and layout
